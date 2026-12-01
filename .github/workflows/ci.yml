@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Cancel superseded PR runs only. A run on main always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lanes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lanes: ${{ steps.lanes.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: lanes
+        uses: ./select-lanes
+
+  test:
+    needs: lanes
+    if: fromJSON(needs.lanes.outputs.lanes).kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck
+        run: shellcheck ./*/*.sh
+      - name: Script tests
+        run: |
+          set -uo pipefail
+          failed=0
+          for t in ./*/*.test.sh; do
+            echo "::group::$t"
+            "$t" || { echo "::error::$t failed"; failed=1; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: actionlint
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+
+  # The gate is ci-kit's own gate-assert, so every PR here runs it for real.
+  gate:
+    name: CI Gate
+    needs: [lanes, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      # Re-derived here, not read from `lanes`: a gate that trusts the job it
+      # checks asserts nothing.
+      - id: lanes
+        uses: ./select-lanes
+      - uses: ./gate-assert
+        with:
+          checks: |
+            true ${{ needs.lanes.result }} Select lanes
+            ${{ fromJSON(steps.lanes.outputs.lanes).kit }} ${{ needs.test.result }} Tests and lint

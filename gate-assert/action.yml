@@ -1,0 +1,18 @@
+name: ci-kit gate-assert
+description: Fail a CI gate job unless every job this change needs succeeded.
+# Run the gate job with `if: ${{ !cancelled() }}`, or an upstream failure skips
+# the gate, and GitHub counts a skipped required check as passing.
+inputs:
+  checks:
+    description: |
+      One check per line: `<required> <result> <label>`, for example
+      `${{ fromJSON(steps.lanes.outputs.lanes).web }} ${{ needs.web.result }} Web tests`.
+      required must be true or false; a skip passes only when it is false.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CHECKS: ${{ inputs.checks }}
+      run: printf '%s\n' "$CHECKS" | "$GITHUB_ACTION_PATH/gate-assert.sh"

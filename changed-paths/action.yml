@@ -1,0 +1,26 @@
+name: ci-kit changed-paths
+description: Write the paths a pull_request or merge_group change touches to a file, one per line.
+# Check out with fetch-depth: 2 first. On any other event, or when no diff can
+# be read, `ok` is false and the file is empty: run every lane then.
+outputs:
+  ok:
+    description: true when the diff was read
+    value: ${{ steps.run.outputs.ok }}
+  file:
+    description: The file that holds the changed paths
+    value: ${{ steps.run.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+      run: |
+        set -euo pipefail
+        file="$RUNNER_TEMP/ci-kit-changed-paths.txt"
+        if "$GITHUB_ACTION_PATH/changed-paths.sh" >"$file"; then ok=true; else ok=false; : >"$file"; fi
+        echo "ok=$ok" >>"$GITHUB_OUTPUT"
+        echo "file=$file" >>"$GITHUB_OUTPUT"
+        echo "Changed paths read: $ok ($(wc -l <"$file") paths)"

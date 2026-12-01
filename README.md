@@ -1,2 +1,119 @@
 # ci-kit
-Shared CI building blocks (lane selection, fail-closed gate) for WonderForgeLabs and eh-homelab repos
+
+Shared CI building blocks for the repos in WonderForgeLabs and eh-homelab.
+
+The kit started from eh-homelab/ScadBuddy's CI. That CI runs only the jobs a
+change needs, and its gate fails when a needed job did not run. Before the kit,
+each repo kept its own copy of these scripts, and the copies drifted.
+
+## Why this repo is public
+
+Both orgs are on the GitHub Team plan. On that plan, a private repo can share
+actions only with repos in its own org. A public repo can share with every
+org, and with public repos too. So the kit is public. Do not put secrets,
+internal host names or network details in it.
+
+## Actions
+
+Each action is a composite action. It runs as steps in your own job, so your
+job names, and the required check names that rulesets pin, do not change.
+
+| Action | What it does |
+|---|---|
+| `changed-paths` | Writes the paths a `pull_request` or `merge_group` change touches to a file. |
+| `select-lanes` | Decides which lanes a change needs, from a lanes config file in your repo. |
+| `gate-assert` | Fails the gate job unless every job the change needs succeeded. |
+| `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
+
+Each script has a `*.test.sh` file beside it. The tests run in this repo's CI.
+
+## Lanes config
+
+Put the lane rules in `.github/ci-lanes.conf`. A lane is true when a changed
+path that is not docs matches its regular expression (ERE).
+
+```text
+# Fragments that later rules use as ${name}.
+def wiring = ^\.github/workflows/ci\.yml$|^\.github/ci-lanes\.conf$
+
+lane dotnet = ^(src/.+\.(cs|csproj)$|tests/|Directory\.(Build|Packages)\.props$)|${wiring}
+lane web    = ^(src/web/|src/lenses/)|${wiring}
+# A lane can include another lane.
+lane e2e    = (${dotnet})|(${web})
+
+docs = ^(docs/.+\.md|(.+/)?(CLAUDE|AGENTS)\.md)$
+keep = (^|/)vendor/
+```
+
+- `def`: a named fragment. It is not printed.
+- `lane`: printed as `<name>=true|false`, in file order.
+- `docs`: paths that select no lane. When every changed path is docs,
+  `docs_only` is true.
+- `keep`: paths that are never docs, even when `docs` matches.
+
+A config error stops the run with exit 2. It never reads as "no lanes".
+
+## Example
+
+```yaml
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+jobs:
+  lanes:
+    runs-on: ubuntu-latest
+    outputs:
+      lanes: ${{ steps.lanes.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@<sha> # v7
+        with:
+          fetch-depth: 2 # changed-paths needs the merge commit's parents
+      - id: lanes
+        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v1.0.0
+
+  web:
+    needs: lanes
+    if: fromJSON(needs.lanes.outputs.lanes).web
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo build and test the web app
+
+  gate:
+    name: CI Gate # the required check
+    needs: [lanes, web]
+    if: ${{ !cancelled() }} # never let an upstream failure skip the gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<sha> # v7
+        with:
+          fetch-depth: 2
+      # Select the lanes again. Do not trust the job that the gate checks.
+      - id: lanes
+        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v1.0.0
+      - uses: WonderForgeLabs/ci-kit/gate-assert@<sha> # v1.0.0
+        with:
+          checks: |
+            true ${{ needs.lanes.result }} Select lanes
+            ${{ fromJSON(steps.lanes.outputs.lanes).web }} ${{ needs.web.result }} Web
+```
+
+A push, a schedule, a dispatch, or a diff that cannot be read selects every
+lane.
+
+## Versions
+
+- `VERSION` holds the version. A merge to `main` that changes it creates the
+  tag `vX.Y.Z` and moves `vX` to the same commit.
+- A released tag never changes. To change behavior, release a new version.
+- Pin a commit SHA, with the version in a comment. Dependabot and Renovate
+  update SHA pins for `github-actions`.
+
+## Using the kit from another org
+
+- Your org's Actions policy must allow `WonderForgeLabs/ci-kit`. Check this
+  when the org allows only selected actions.
+- The actions need no secrets. Later reusable workflows may need them. Across
+  orgs, `secrets: inherit` does not work, so pass each secret by name.
