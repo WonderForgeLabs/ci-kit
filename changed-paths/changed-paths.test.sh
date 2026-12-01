@@ -45,6 +45,18 @@ check 'merge_group with no base fails' '1:' "$(run merge_group '')"
 check 'push fails, so the caller runs every lane' '1:' "$(run push)"
 check 'no event fails' '1:' "$(run '')"
 
+# A plain non-ASCII name is printed as is, so it selects its lane.
+g checkout -q -b names main
+touch "$tmp/work/backend/café.py"; g add -A; g commit -m accent
+g checkout -q main; g merge --no-ff -m merge-names names
+check 'a non-ASCII name is printed unquoted' '0:backend/café.py' "$(run pull_request)"
+
+# A name git must quote fails, so every lane runs.
+g checkout -q -b quoted main
+printf x >"$tmp/work/backend/a\"b.py"; g add -A; g commit -m quote
+g checkout -q main; g merge --no-ff -m merge-quoted quoted
+check 'a name git quotes fails, so every lane runs' '1:' "$(run pull_request)"
+
 g checkout -q --detach "$base"
 check 'pull_request on a commit that is not a merge fails' '1:' "$(run pull_request)"
 

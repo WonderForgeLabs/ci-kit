@@ -33,34 +33,28 @@ set -euo pipefail
 sha="${1:-}"
 source="${2:--}"
 
-if [ -z "$sha" ]; then
-  echo "usage: review-summary-for-sha.sh <sha> [comments.json]" >&2
+# The gated SHA must be a full commit id (SHA-1 or SHA-256). The reviewer
+# stamps the full github.sha, so a short id is never needed, and a short one
+# would let a brute-forced commit that shares its prefix match.
+if ! [[ "$sha" =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]]; then
+  echo "usage: review-summary-for-sha.sh <full-sha> [comments.json]" >&2
   exit 2
 fi
 
-# A short SHA in the marker still identifies the commit, so match on a prefix
-# rather than demanding the caller and the reviewer agree on length. Anchored at
-# both ends of the marker so `abc123` cannot match a DIFFERENT commit that merely
-# starts the same way round the wrong way: the marker's value must be a prefix of
-# the gated SHA, never the reverse.
+# A comment counts only when it carries exactly ONE marker and that marker is
+# the gated SHA, exactly. Every marker-shaped string is counted, valid or not:
+# a review that quotes another marker (from a PR body, from this file) is
+# ambiguous, and an ambiguous comment does not count as a review.
 found="$(
   jq -r --arg sha "$sha" '
-    [ .[]
-      | select(.user.login == "claude[bot]")
-      | . as $c
-      # `capture` RAISES on no match, which inside a select would abort the whole
-      # program rather than skip one comment — so a comment with no marker (every
-      # ordinary PR comment) has to be caught, not filtered afterwards.
-      | ( try ( $c.body
-                | capture("<!--[[:space:]]*claude-review-sha:[[:space:]]*(?<marked>[0-9a-fA-F]{7,40})[[:space:]]*-->")
-                | .marked )
-          catch empty ) as $marked
-      # A short marker still identifies the commit, so match on a prefix. The
-      # direction matters: the marker must be a prefix OF the gated sha, never the
-      # reverse, or a 7-char gated sha would accept a marker for another commit.
-      | select($sha | ascii_downcase | startswith($marked | ascii_downcase))
-      | { id: $c.id, created_at: $c.created_at }
-    ]
+    ($sha | ascii_downcase) as $want
+    | [ .[]
+        | select(.user.login == "claude[bot]")
+        | . as $c
+        | [ ($c.body // "") | scan("<!--\\s*claude-review-sha:\\s*([^\\s>]*)\\s*-->") | .[0] ] as $marks
+        | select(($marks | length) == 1 and ($marks[0] | ascii_downcase) == $want)
+        | { id: $c.id, created_at: $c.created_at }
+      ]
     | sort_by(.created_at)
     | last
     | if . == null then empty else .id end

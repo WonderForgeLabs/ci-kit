@@ -6,7 +6,8 @@ inputs:
   checks:
     description: |
       One check per line: `<required> <result> <label>`, for example
-      `${{ fromJSON(steps.lanes.outputs.lanes).web }} ${{ needs.web.result }} Web tests`.
+      the lane's value from select-lanes, then needs.<job>.result, then a label.
+      See the README for a full example.
       required must be true or false; a skip passes only when it is false.
     required: true
 runs:

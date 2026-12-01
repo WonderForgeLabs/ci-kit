@@ -80,12 +80,25 @@ check 'a marker for an unrelated commit does not count' '1:' "$(run "$GATED" "$o
 # --- shape of the marker ----------------------------------------------------
 
 short="[$(comment 6 'claude[bot]' '2026-09-24T07:11:00Z' "$(marker b7b1a1c)")]"
-check 'a short sha in the marker still identifies the commit' '0:6' "$(run "$GATED" "$short")"
+check 'a short sha in the marker does not count' '1:' "$(run "$GATED" "$short")"
 
-# The reverse must NOT hold: a marker longer than the gated sha we were asked
-# about would otherwise let one commit vouch for another.
-check 'a gated short sha does not accept a longer marker' \
-  '1:' "$(run b7b1a1c "[$(comment 7 'claude[bot]' '2026-09-24T07:11:00Z' "$(marker "$GATED")")]")"
+prefix="[$(comment 7 'claude[bot]' '2026-09-24T07:11:00Z' "$(marker "${GATED}ff")")]"
+check 'a marker longer than the sha does not count' '1:' "$(run "$GATED" "$prefix")"
+
+quoted="[$(comment 11 'claude[bot]' '2026-09-24T07:11:00Z' "> $(marker "$GATED")
+# Review$(marker "$STALE")")]"
+check 'a comment with two markers does not count, either way' '1:' "$(run "$GATED" "$quoted")"
+check 'not for the other sha either' '1:' "$(run "$STALE" "$quoted")"
+
+set +e
+printf '[]' | "$script" b7b1a1c - >/dev/null 2>&1
+short_arg=$?
+set -e
+check 'a short gated sha is a usage error' '2' "$short_arg"
+
+sha256=$(printf 'a%.0s' $(seq 64))
+long="[$(comment 12 'claude[bot]' '2026-09-24T07:11:00Z' "$(marker "$sha256")")]"
+check 'a SHA-256 commit id works' '0:12' "$(run "$sha256" "$long")"
 
 mixed="[$(comment 8 'claude[bot]' '2026-09-24T07:11:00Z' "$(marker "$(printf '%s' "$GATED" | tr 'a-f' 'A-F')")")]"
 check 'case does not matter in a sha' '0:8' "$(run "$GATED" "$mixed")"
