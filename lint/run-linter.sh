@@ -61,6 +61,7 @@ esac
 
 export PATH="$bin:$PATH"
 run=("$linter")
-[ "$linter" != yamllint ] || run=(python3 -m yamllint)
+# Not `python3 -m`: that looks for modules in the repo first.
+[ "$linter" != yamllint ] || run=("$bin/python/bin/yamllint")
 echo "$linter ${args[*]} on $(tr -cd '\0' <"$files" | wc -c) files"
 xargs -0 -r "${run[@]}" "${args[@]}" <"$files"

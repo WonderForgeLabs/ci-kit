@@ -13,7 +13,7 @@ inputs:
   config:
     description: |
       YAML with options for each linter, under its name. `args` holds the linter's
-      own flags; `markdownlint` takes the options of DavidAnson/markdownlint-cli2-action.
+      own flags. markdownlint has none; it reads its config file.
     default: ''
 runs:
   using: composite
@@ -75,7 +75,6 @@ runs:
       uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
       with:
         # bind markdownlint
-        fix: ${{ fromJSON(steps.config.outputs.markdownlint)['fix'] }}
         # end bind
         # The files are in the config: there can be more than fit in an input.
         globs: ''
