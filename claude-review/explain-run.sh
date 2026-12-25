@@ -54,7 +54,14 @@ else
 fi
 text=$(tr '\n\r' '  ' <<<"$text" | tr -d '\000-\010\013\014\016-\037\177' | head -c 900)
 
-echo "::error::$label did not complete. See the job summary."
+# A usage limit is named in the error itself, so that whatever rotates the login finds
+# the run by its errors. Only when it is the whole message: a run can print anything else.
+limit=$(jq -r '.result // "" | strings | select(test("^You[\u0027\u2019]ve hit your [A-Za-z0-9 -]{0,30}limit( [^ ] resets [A-Za-z0-9,:/_+ -]{1,40}[(][A-Za-z0-9/_+-]{1,40}[)])?$"))' <<<"$result" 2>/dev/null || true)
+if [ "$is_error" = true ] && [ -n "$limit" ]; then
+  echo "::error::$label did not complete: $limit"
+else
+  echo "::error::$label did not complete. See the job summary."
+fi
 {
   echo "### $label did not complete"
   echo
