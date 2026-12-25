@@ -161,6 +161,9 @@ your repo, replace its two local `uses:` lines with
   your branch rule, not the job. GitHub counts a skipped job as a pass.
 - **Grade again without a new review**: run the workflow by hand with `gate_only`,
   for example after the open findings were filed as issues.
+- **Hold a pull request** with a label: name it in `hold-labels`, and the gate fails
+  while it is there, whatever the review found. For the label to count at once, run the
+  workflow on `labeled` and `unlabeled` for it, as the example does.
 - **Skip on purpose**, for example for Dependabot, with `skip-reason` on the gate.
 - **A pull request that edits the review workflow** is not reviewed by itself:
   claude-code-action refuses to run a workflow that differs from the default

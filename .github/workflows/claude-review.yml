@@ -5,7 +5,7 @@ name: Claude review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,8 +18,13 @@ on:
         default: false
 
 concurrency:
-  # An edited title must not cancel the review that is running.
-  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-{0}', github.run_id) || '' }}
+  # An edited title or a label must not cancel the review that is running. Of two hold
+  # labels in a row, the newer run counts: each reads the labels again.
+  group: >-
+    claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{
+    contains(fromJSON('["do not merge", "do-not-merge"]'), github.event.label.name) && '-hold' ||
+    (github.event.label || github.event.action == 'edited' && !github.event.changes.base)
+    && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -28,11 +33,13 @@ permissions:
 jobs:
   review:
     # A fork's pull request gets no secrets, so it has no review here. `edited`
-    # counts only when the base branch changed: that changes the diff.
+    # counts only when the base branch changed: that changes the diff. A label counts
+    # only when it holds the pull request, and then the review is only graded again.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'edited' || github.event.changes.base))
+      (github.event.action != 'edited' || github.event.changes.base) &&
+      (!github.event.label || contains(fromJSON('["do not merge", "do-not-merge"]'), github.event.label.name)))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -62,7 +69,7 @@ jobs:
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
           head-sha: ${{ steps.head.outputs.sha }}
-          gate-only: ${{ inputs.gate_only || false }}
+          gate-only: ${{ inputs.gate_only || github.event.label != null }}
           about: |
             Shared CI building blocks, as composite actions with shell scripts, that
             other repos pin by commit SHA. Read README.md first. The `.kit` directory
@@ -101,3 +108,7 @@ jobs:
           pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
           head-sha: ${{ needs.review.outputs.head-sha || github.event.pull_request.head.sha }}
           ci-check: CI Gate
+          # The same labels as in `concurrency` and in the review job's `if`.
+          hold-labels: |
+            do not merge
+            do-not-merge
