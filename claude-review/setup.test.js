@@ -15,7 +15,7 @@ const write = (files) => {
   }
   git('add', '-A'); git('commit', '-qm', 'x')
 }
-const at = (PATHS, CONFIG = '') => setup({ PATHS, CONFIG, BASE: 'main' }, dir)
+const at = (PATHS, CONFIG = '') => setup({ PATHS, CONFIG, BASE: 'main', GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/review.yml@refs/pull/5/merge' }, dir)
 
 git('init', '-q', '-b', 'main')
 write({ '.github/ci-paths.yml': 'web: [web/**]\napi: [api/**]\n', 'web/old': '1' })
@@ -47,6 +47,11 @@ test('nothing in scope', () => {
   assert.equal(at('mine').nothing, true)
   assert.equal(at('docs/**\nREADME.md').nothing, true)
   assert.equal(at('other/**').nothing, false)
+})
+test('an edit of the review workflow alone is reviewed', () => {
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write({ '.github/workflows/review.yml': 'paths: none/**' })
+  assert.equal(at('none/**').nothing, false)
 })
 test('config reaches each step alone', () => {
   const r = at('', 'review:\n  show_full_output: true\n')

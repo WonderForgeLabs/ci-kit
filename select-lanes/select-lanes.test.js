@@ -41,10 +41,13 @@ test('a mistake fails', () => {
   }
 })
 
+test('a file outside the repo fails', () => assert.throws(() => select('web: [a]', '/x.yml', null), /in the repo/))
+
 test('the step', async () => {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'lanes-'))
   const file = (name, text) => { const p = path.join(dir, name); fs.writeFileSync(p, text); return p }
-  const FILE = file('f.yml', 'web: [web/**]\napi: [api/**]')
+  file('f.yml', 'web: [web/**]\napi: [api/**]')
+  const FILE = path.relative(process.cwd(), path.join(dir, 'f.yml'))
   const step = async (env) => {
     const out = {}
     Object.assign(process.env, { FILE, CHANGED: file('c', 'web/a\n'), READ: 'true', ALL: 'false' }, env)
@@ -55,5 +58,5 @@ test('the step', async () => {
   for (const env of [{ READ: 'false' }, { ALL: 'true' }]) {
     assert.deepEqual(await step(env), { lanes: '{"web":true,"api":true}', docs_only: 'false', diff_read: 'false' })
   }
-  assert.deepEqual(Object.keys(await step({ FILE: '/none' })), ['failed'])
+  assert.deepEqual(Object.keys(await step({ FILE: 'none.yml' })), ['failed'])
 })

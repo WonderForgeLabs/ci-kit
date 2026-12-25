@@ -10,6 +10,7 @@ const { readFilters } = require('../lib/paths.js')
 
 // changed: the changed paths, or null to select every lane.
 function select(text, file, changed) {
+  if (path.isAbsolute(file)) throw new Error(`file must be a path in the repo, not ${file}`)
   const filters = readFilters(text, file)
   const docs = filters.get('docs')
   const names = [...filters.keys()].filter((n) => n !== 'docs' && !n.startsWith('_'))
