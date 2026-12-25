@@ -238,7 +238,8 @@ jobs:
 ```
 
 - **Only people with write access** get an answer. For anybody else the run is green and
-  does nothing. Bots need a name in `allowed_bots`.
+  does nothing. Bots need a name in `allowed_bots`. `allowed_non_write_users` works only
+  with an app of your own.
 - **Tools that the bot needs**, such as an SDK, go in a step before it.
 - **A GitHub App of your own** lets the bot change workflow files, which the Claude app
   cannot. Without one, leave out both inputs.
@@ -251,7 +252,8 @@ jobs:
 `follow-up-issues` reads the review comments of a pull request, groups the findings that
 are still open, and files an issue for each group with the label `pr-feedback`. The merge
 gate counts those findings as settled. The job fails when no such issue is there after it,
-and puts the label `failed:pr-follow-up-issues` on the pull request.
+and puts the label `failed:pr-follow-up-issues` on the pull request. A pull request from a
+fork gets no secrets, so it does not work there.
 
 ```yaml
 on:

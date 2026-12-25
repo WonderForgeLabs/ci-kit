@@ -94,7 +94,6 @@ runs:
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
         # bind claude
-        additional_permissions: ${{ fromJSON(steps.config.outputs.claude)['additional_permissions'] }}
         allow_fork_prs: ${{ fromJSON(steps.config.outputs.claude)['allow_fork_prs'] }}
         allowed_bots: ${{ fromJSON(steps.config.outputs.claude)['allowed_bots'] }}
         allowed_non_write_users: ${{ fromJSON(steps.config.outputs.claude)['allowed_non_write_users'] }}
@@ -119,7 +118,6 @@ runs:
         plugin_marketplaces: ${{ fromJSON(steps.config.outputs.claude)['plugin_marketplaces'] }}
         plugins: ${{ fromJSON(steps.config.outputs.claude)['plugins'] }}
         restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.claude)['restrict_untrusted_prs'] }}
-        settings: ${{ fromJSON(steps.config.outputs.claude)['settings'] }}
         show_full_output: ${{ fromJSON(steps.config.outputs.claude)['show_full_output'] }}
         ssh_signing_key: ${{ fromJSON(steps.config.outputs.claude)['ssh_signing_key'] }}
         trigger_phrase: ${{ fromJSON(steps.config.outputs.claude)['trigger_phrase'] }}
@@ -137,6 +135,12 @@ runs:
           --model sonnet --allowedTools "Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(jq:*)"
           ${{ fromJSON(steps.config.outputs.claude).claude_args }}
           --setting-sources user
+        # Claude reads what strangers wrote, so its token can push nothing. The deny rules
+        # only stop it from trying.
+        additional_permissions: |
+          contents: read
+        settings: |
+          {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
         prompt: ${{ steps.prompt.outputs.text }}
     - name: Explain a failed run
       if: ${{ !cancelled() && steps.claude.outcome == 'failure' }}
