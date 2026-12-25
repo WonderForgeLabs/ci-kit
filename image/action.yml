@@ -45,6 +45,7 @@ runs:
         KIT: ${{ steps.kit.outputs.path }}
         IMAGE: ${{ inputs.image }}
         CONFIG: ${{ inputs.config }}
+        PUSH: ${{ inputs.push }}
       with:
         script: await require(`${process.env.KIT}/setup.js`)({ core })
     - name: Set up Buildx

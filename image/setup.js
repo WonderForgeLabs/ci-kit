@@ -5,7 +5,7 @@ const config = require('../lib/config.js')
 const steps = require('./steps.js')
 const GHCR = 'ghcr.io'
 
-function setup({ IMAGE = '', CONFIG = '', GITHUB_ACTOR: actor = '', GITHUB_REPOSITORY_OWNER: owner = '', GITHUB_EVENT_NAME: event = '' }) {
+function setup({ IMAGE = '', CONFIG = '', GITHUB_ACTOR: actor = '', GITHUB_REPOSITORY_OWNER: owner = '', GITHUB_EVENT_NAME: event = '', PUSH: push = '' }) {
   let image = IMAGE.trim().toLowerCase()
   // The part before the first slash is a registry only with a dot, a port or localhost.
   const first = image.split('/')[0]
@@ -30,8 +30,9 @@ function setup({ IMAGE = '', CONFIG = '', GITHUB_ACTOR: actor = '', GITHUB_REPOS
   // The token goes to GitHub's own registry and to no other.
   const ghcr = login.registry === GHCR
   // login-action needs no password for ECR: it uses the AWS credentials in the
-  // environment. For any other registry, a step before this one can have signed in.
-  const ecr = login.ecr === 'true' || (login.ecr !== 'false' && /\.dkr[.-]ecr(-fips)?\.[a-z0-9-]+\.(amazonaws\.com(\.cn)?|on\.aws)$/.test(login.registry))
+  // environment, which a build without a push may not have. For any other registry, a
+  // step before this one can have signed in.
+  const ecr = login.ecr === 'true' || (push === 'true' && login.ecr !== 'false' && /^public\.ecr\.aws$|\.dkr[.-]ecr(-fips)?\.[a-z0-9-]+\.(amazonaws\.com(\.cn)?|on\.aws)$/.test(login.registry))
   return { image, ghcr, 'sign-in': Boolean(ghcr || ecr || login.password || login['registry-auth']), ...options }
 }
 
