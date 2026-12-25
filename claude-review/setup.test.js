@@ -32,14 +32,22 @@ test('no paths: everything is reviewed', () => {
 test('a filter by name comes from the base branch', () => {
   const r = at('web')
   assert.equal(r.nothing, false)
-  assert.match(r.paths, /^Only these 1 of the 3 changed files are in scope:\n\n- "web\/a b\.ts"\n/)
+  assert.match(r.paths, /^Only these 2 of the 3 changed files are in scope:\n\n- "\.github\/ci-paths\.yml"\n- "web\/a b\.ts"\n/)
   assert.throws(() => at('mine'), /no filter "mine"/)
 })
-test('nothing in scope', () => {
-  assert.equal(at('api').nothing, true)
-  assert.equal(at('docs/**\nREADME.md').nothing, true)
+test('an edit of the filters alone is reviewed', () => {
+  const r = at('api')
+  assert.equal(r.nothing, false)
+  assert.match(r.paths, /Only these 1 of the 3 changed files are in scope:\n\n- "\.github\/ci-paths\.yml"/)
 })
 test('patterns in the input', () => assert.match(at('other/**').paths, /- "other\/é\.txt"/))
+test('nothing in scope', () => {
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write({ 'other/b': '1' })
+  assert.equal(at('mine').nothing, true)
+  assert.equal(at('docs/**\nREADME.md').nothing, true)
+  assert.equal(at('other/**').nothing, false)
+})
 test('config reaches each step alone', () => {
   const r = at('', 'review:\n  show_full_output: true\n')
   assert.equal(r.review.show_full_output, 'true')

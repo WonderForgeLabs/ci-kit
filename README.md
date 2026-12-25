@@ -147,7 +147,9 @@ your repo, replace its two local `uses:` lines with
 - **Say what your repo is** in `about`, and what to look for in `focus`. The rest
   of the review's instructions come with the kit.
 - **Limit it** with `paths`. The filters file is read from the base branch, so a pull
-  request cannot take its own files out of the review. When none of the changed files
+  request cannot take its own files out of the review. So add the file before you
+  name a filter from it. An edit of that file is always reviewed. `paths` needs a
+  checkout with `fetch-depth: 0`. When none of the changed files
   is in scope, the gate passes and says so.
 - **Set the review's own options** with `config`, under `review`, and those of the
   step that sorts the findings under `classify`. In `claude_args`, `--model` replaces

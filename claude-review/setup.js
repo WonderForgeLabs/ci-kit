@@ -4,7 +4,7 @@
 //   paths              what the prompt says about them
 //
 // The filters file comes from the base branch, so a pull request cannot take its
-// own files out of the review.
+// own files out of the review, and an edit of that file is always reviewed.
 'use strict'
 const { execFileSync } = require('node:child_process')
 const config = require('../lib/config.js')
@@ -21,7 +21,8 @@ function setup({ CONFIG = '', PATHS = '', BASE = '' }, cwd = process.cwd()) {
   const load = () => (git('ls-tree', '--name-only', base, '--', FILE).trim() ? git('show', `${base}:${FILE}`) : null)
   const included = paths.fromInput(PATHS, FILE, load)
   const changed = git('diff', '--name-only', '--no-renames', '-z', `${base}...HEAD`).split('\0').filter(Boolean)
-  const kept = changed.filter(included)
+  // An edit of the filters is always in scope. It decides what later reviews skip.
+  const kept = changed.filter((f) => f === FILE || included(f))
   if (!kept.length) return { ...out, nothing: true, paths: 'None.' }
   if (kept.length === changed.length) return { ...out, nothing: false, paths: 'Review every changed file.' }
   const list = kept.length > MOST
