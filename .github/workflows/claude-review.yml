@@ -1,0 +1,103 @@
+name: Claude review
+
+# The kit reviews its own pull requests with the copy of its actions on main, so a
+# change to the review or the gate does not grade itself.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: The pull request to review again
+        required: true
+        type: number
+      gate_only:
+        description: Grade the review that is already posted, without a new review
+        type: boolean
+        default: false
+
+concurrency:
+  # An edited title must not cancel the review that is running.
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    # A fork's pull request gets no secrets, so it has no review here. `edited`
+    # counts only when the base branch changed: that changes the diff.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.base))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+      statuses: write
+    outputs:
+      head-sha: ${{ steps.head.outputs.sha }}
+      result: ${{ steps.review.outputs.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number || inputs.pr_number }}/head
+          fetch-depth: 0
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .kit
+      - id: review
+        uses: ./.kit/claude-review
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          head-sha: ${{ steps.head.outputs.sha }}
+          gate-only: ${{ inputs.gate_only || false }}
+          about: |
+            Shared CI building blocks, as composite actions with shell scripts, that
+            other repos pin by commit SHA. Read README.md first. The `.kit` directory
+            is a second checkout, of main: it is not part of the change.
+          focus: |
+            1. **Gates fail closed.** Input that is missing, malformed or cannot be read
+               must never pass a gate or skip a lane.
+            2. **Callers.** An input, an output or a default that changes breaks a repo
+               that updates its pin, so it needs a new major version in `VERSION`.
+            3. **Injection.** Text from a pull request reaches a script through `env:`,
+               never as an expression inside `run:`.
+            4. **This repo is public.** No secret, internal host name or private repo's
+               code.
+            5. **Shell.** Quoting, `set -euo pipefail` side effects, and a test for each
+               behaviour.
+
+  gate:
+    name: Review gate
+    needs: review
+    # The status below is the check, so a skip here never reads as a pass.
+    if: ${{ !cancelled() && needs.review.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: ./claude-review-gate
+        with:
+          result: ${{ needs.review.outputs.result }}
+          pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          head-sha: ${{ needs.review.outputs.head-sha || github.event.pull_request.head.sha }}
+          ci-check: CI Gate

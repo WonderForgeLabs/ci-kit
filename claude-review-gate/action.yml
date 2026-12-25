@@ -1,0 +1,108 @@
+name: ci-kit claude-review-gate
+description: Pass or fail a pull request on its review findings, and publish the result as a commit status.
+# Run it in a second job, after claude-review, with `if: ${{ !cancelled() }}`.
+#
+# The required check is the commit status, not the job. GitHub counts a skipped
+# job as a pass, and does not show a dispatched workflow's jobs on the pull
+# request. A status is there only when this action wrote it. So give the job a
+# name that differs from `status-context`.
+#
+# The job needs `statuses: write`, `issues: write` and `pull-requests: read`
+# (`write` to add a label), and `actions: write` for `fix-workflow`.
+inputs:
+  result:
+    description: The `result` output of claude-review
+    default: ''
+  pr-number:
+    description: The pull request
+    required: true
+  head-sha:
+    description: The full SHA of the pull request's head
+    required: true
+  status-context:
+    description: The name of the commit status, which the branch rule requires
+    default: claude-review
+  skip-reason:
+    description: |
+      When set, publish success with this text and grade nothing. Use it only for
+      pull requests that the repo decided not to review, such as Dependabot's.
+    default: ''
+  github-token:
+    description: Publishes the status, reads the pull request and starts `fix-workflow`
+    default: ${{ github.token }}
+  comment-token:
+    description: |
+      Writes the sticky comment and the labels. A GitHub App token, when the
+      organization caps what github.token may write, or when a label must start
+      another workflow. Empty uses github-token.
+    default: ''
+  ci-check:
+    description: A CI check to mention in the comment when it is not green for this commit
+    default: ''
+  fix-workflow:
+    description: |
+      A workflow file to dispatch, with the inputs pr_number and head_sha, when the
+      review left docs findings or mechanical Blocking ones
+    default: ''
+  decision-label:
+    description: A label to add when a Blocking finding needs a person's decision
+    default: ''
+  follow-up-label:
+    description: The label that files the open findings as issues. Empty when the repo has none.
+    default: ''
+outputs:
+  passed:
+    description: true when the gate passed
+    value: ${{ steps.gate.outputs.passed }}
+runs:
+  using: composite
+  steps:
+    - name: Decide
+      id: gate
+      shell: bash
+      env:
+        RESULT: ${{ inputs.result }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        SKIP_REASON: ${{ inputs.skip-reason }}
+        GITHUB_API_TOKEN: ${{ inputs.github-token }}
+        COMMENT_TOKEN: ${{ inputs.comment-token || inputs.github-token }}
+        CI_CHECK: ${{ inputs.ci-check }}
+        FIX_WORKFLOW: ${{ inputs.fix-workflow }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        DECISION_LABEL: ${{ inputs.decision-label }}
+        FOLLOW_UP_LABEL: ${{ inputs.follow-up-label }}
+      run: |
+        status=0
+        "$GITHUB_ACTION_PATH/gate.sh" || status=$?
+        if [ "$status" -eq 0 ]; then passed=true; else passed=false; fi
+        echo "passed=$passed" >> "$GITHUB_OUTPUT"
+    - name: Publish the commit status
+      if: always()
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        CONTEXT: ${{ inputs.status-context }}
+        PASSED: ${{ steps.gate.outputs.passed }}
+        SKIP_REASON: ${{ inputs.skip-reason }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        # Anything but a clean pass is a failure, never a missing status.
+        if [ "$PASSED" = true ]; then
+          state=success
+          text="${SKIP_REASON:-Blocking review findings are settled.}"
+        else
+          state=failure
+          text="Blocking review findings are open, or the review did not finish."
+        fi
+        echo "$CONTEXT=$state on $HEAD_SHA"
+        if ! gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" \
+          -f context="$CONTEXT" -f description="${text:0:140}" -f target_url="$RUN_URL" >/dev/null; then
+          echo "::error::Could not publish the '$CONTEXT' status. The pull request waits until it is there. Check that the job has 'statuses: write'."
+          exit 1
+        fi
+        [ "$PASSED" = true ]
