@@ -178,8 +178,9 @@ your repo, replace its two local `uses:` lines with
 - **A pull request from a fork** is refused unless you set `allow-forks`, because a
   run by hand has your secrets.
 - **With a merge queue**, publish the status for the queue's commit too, as below. Keep
-  "Only merge non-failing pull requests" on in the queue. Do not use `skip-reason` there:
-  it checks nothing.
+  "Only merge non-failing pull requests" on in the queue, or it fails. It copies the
+  status once, so take a pull request out of the queue to hold it. Do not use
+  `skip-reason` there: it checks nothing.
 
 ```yaml
 on:
