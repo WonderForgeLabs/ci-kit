@@ -19,7 +19,7 @@ fail() {
   exit 1
 }
 
-[ "${PROMPT_OUTCOME:-success}" = success ] || fail "The prompt could not be written, so Claude did not start. The step \"Write the prompt\" says why."
+[ "${PROMPT_OUTCOME:-success}" = success ] || fail "Claude did not start: the config could not be read or the prompt could not be written. The first red step says why."
 [ "${STEP_OUTCOME:-success}" = success ] || fail "Claude did not finish, so some findings may not be filed."
 # Listed, not searched: the search index lags behind an issue that is just created.
 comments=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100") || fail "Could not read the comments of #$PR_NUMBER."
