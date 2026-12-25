@@ -232,8 +232,9 @@ steps:
   other steps are `login`, `buildx` and `build`, each with the options of its Docker
   action. The build context is the checkout.
 - **`npm-publish`** takes a `directory`. **`nuget-publish`** takes `projects`, one a line.
-  Both take the version from a `v*` tag, or else from the package itself, publish to
-  GitHub Packages, and leave a version alone that is already there.
+  Both take the version from a tag such as `v1.2.3`, or else from the package itself,
+  publish to GitHub Packages, and leave a version alone that is already there. An npm
+  prerelease gets the tag `next`, unless `args` names another.
 - To build only what a change touches, put `select-lanes` in front.
 
 ## Wrapped actions

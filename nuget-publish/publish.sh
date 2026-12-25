@@ -2,12 +2,12 @@
 # Packs the projects in PROJECTS (one a line) and pushes the packages to SOURCE. A
 # version that the source already has is left alone, so a run can be repeated.
 #
-# VERSION, or a v* tag, sets the version. With neither, each project has its own.
+# VERSION, or a tag such as v1.2.3, sets the version. With neither, each project has its own.
 # API_KEY, PACK_ARGS and PUSH_ARGS come from the action.
 set -euo pipefail
 
 version="${VERSION:-}"
-if [ -z "$version" ] && [ "${GITHUB_REF_TYPE:-}" = tag ]; then version="${GITHUB_REF_NAME#v}"; fi
+if [ -z "$version" ] && [ "${GITHUB_REF_TYPE:-}" = tag ] && [[ "${GITHUB_REF_NAME:-}" == v[0-9]* ]]; then version="${GITHUB_REF_NAME#v}"; fi
 read -ra pack <<<"$(tr '\n' ' ' <<<"${PACK_ARGS:-}")"
 read -ra push <<<"$(tr '\n' ' ' <<<"${PUSH_ARGS:-}")"
 [ -z "$version" ] || pack+=("-p:Version=$version")

@@ -6,7 +6,7 @@ inputs:
     description: The projects or directories to pack, one a line
     required: true
   version:
-    description: The version to publish. Empty takes it from a v* tag, or else from the project.
+    description: The version to publish. Empty takes it from a tag such as v1.2.3, or else from the project.
     default: ''
   source:
     description: The NuGet source to push to. Empty is GitHub Packages of this repo's owner.
