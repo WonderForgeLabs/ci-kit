@@ -31,6 +31,12 @@ for p in review resume gate; do
   lacks "the $p prompt has no hole" '{{' "$out"
   has "the $p prompt has the marker" '<!-- claude-review-sha: abc -->' "$out"
 done
+out=$(REPO=o/r PR_NUMBER=5 ISSUE_LABEL=pr-feedback MARKER='[follow-up-issues-run-1-1]: #' INSTRUCTIONS=about \
+  "$render" "$here/../follow-up-issues/prompt.md"); rc=$?
+check 'the follow-up-issues prompt renders' 0 "$rc"
+lacks 'the follow-up-issues prompt has no hole' '{{' "$out"
+has 'the follow-up-issues prompt has the marker' '[follow-up-issues-run-1-1]: #' "$out"
+has 'the follow-up-issues prompt has the label' '--label pr-feedback' "$out"
 
 # find-summary.sh
 cat > "$tmp/bin/gh" <<'GH'

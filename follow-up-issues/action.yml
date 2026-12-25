@@ -1,0 +1,163 @@
+name: ci-kit follow-up-issues
+description: File a pull request's open review findings as issues, and check that they are there.
+# Runs in your own job, so it works on any runner. The job needs `contents: read`,
+# `pull-requests: write`, `issues: write` and `id-token: write`. Check out the pull
+# request's head first. The README has the trigger.
+#
+# claude-review-gate counts a finding as settled once such an issue tracks it.
+inputs:
+  claude-code-oauth-token:
+    description: The Claude Code OAuth token
+    required: true
+  pr-number:
+    description: The pull request
+    default: ${{ github.event.pull_request.number }}
+  trigger-label:
+    description: Taken off first, so that it can be put on again for another run. Empty leaves labels alone.
+    default: ${{ github.event.label.name }}
+  issue-label:
+    description: The label of the issues. claude-review counts only `pr-feedback`.
+    default: pr-feedback
+  failed-label:
+    description: Put on the pull request when its findings are not tracked, and taken off when they are
+    default: failed:pr-follow-up-issues
+  instructions:
+    description: What to know about this repo, in Markdown, such as which labels to add
+    default: Read the root CLAUDE.md, where there is one, before you suggest a fix.
+  config:
+    description: |
+      YAML with the options for the wrapped anthropics/claude-code-action, by its own
+      names, under `claude`. claude_args adds to the kit's: a repeated flag replaces
+      it, and --allowedTools adds tools.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Check the inputs
+      id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HAS_TOKEN: ${{ inputs.claude-code-oauth-token != '' }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        TRIGGER_LABEL: ${{ inputs.trigger-label }}
+      run: |
+        set -euo pipefail
+        [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::follow-up-issues: pr-number must be a number, got '$PR_NUMBER'"; exit 1; }
+        [ "$HAS_TOKEN" = true ] || { echo "::error::follow-up-issues: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"; exit 1; }
+        if [ -n "$TRIGGER_LABEL" ]; then
+          gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$TRIGGER_LABEL" >/dev/null \
+            || echo "::warning::Could not take the label $TRIGGER_LABEL off #$PR_NUMBER"
+        fi
+        # A link that shows as nothing, because claude-code-action removes HTML comments.
+        echo "marker=[follow-up-issues-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT]: #" >> "$GITHUB_OUTPUT"
+        echo "kit=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Read the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.check.outputs.kit }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: |
+          require(`${process.env.KIT}/../lib/outputs.js`)({ core, dir: process.env.KIT })
+
+    # With retries, because one HTTP 429 fails the run otherwise. When this fails its
+    # output is empty and claude-code-action installs them.
+    - name: Install Claude Code
+      id: claude_install
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/../claude-review/install-tool.sh" claude'
+    - name: Install Bun
+      id: bun_install
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/../claude-review/install-tool.sh" bun'
+    - name: Write the prompt
+      id: prompt
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        ISSUE_LABEL: ${{ inputs.issue-label }}
+        MARKER: ${{ steps.check.outputs.marker }}
+        INSTRUCTIONS: ${{ inputs.instructions || 'Nothing more to know.' }}
+      run: |
+        set -euo pipefail
+        text=$("$GITHUB_ACTION_PATH/../claude-review/render-prompt.sh" "$GITHUB_ACTION_PATH/prompt.md")
+        end="CI_KIT_$(openssl rand -hex 16)"
+        printf 'text<<%s\n%s\n%s\n' "$end" "$text" "$end" >> "$GITHUB_OUTPUT"
+    - name: File the findings
+      id: claude
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        # bind claude
+        allow_fork_prs: ${{ fromJSON(steps.config.outputs.claude)['allow_fork_prs'] }}
+        allowed_bots: ${{ fromJSON(steps.config.outputs.claude)['allowed_bots'] }}
+        allowed_non_write_users: ${{ fromJSON(steps.config.outputs.claude)['allowed_non_write_users'] }}
+        anthropic_api_key: ${{ fromJSON(steps.config.outputs.claude)['anthropic_api_key'] }}
+        anthropic_federation_rule_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_federation_rule_id'] }}
+        anthropic_oidc_audience: ${{ fromJSON(steps.config.outputs.claude)['anthropic_oidc_audience'] }}
+        anthropic_organization_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_organization_id'] }}
+        anthropic_service_account_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_service_account_id'] }}
+        anthropic_workspace_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_workspace_id'] }}
+        assignee_trigger: ${{ fromJSON(steps.config.outputs.claude)['assignee_trigger'] }}
+        base_branch: ${{ fromJSON(steps.config.outputs.claude)['base_branch'] }}
+        bot_id: ${{ fromJSON(steps.config.outputs.claude)['bot_id'] }}
+        bot_name: ${{ fromJSON(steps.config.outputs.claude)['bot_name'] }}
+        branch_name_template: ${{ fromJSON(steps.config.outputs.claude)['branch_name_template'] }}
+        branch_prefix: ${{ fromJSON(steps.config.outputs.claude)['branch_prefix'] }}
+        classify_inline_comments: ${{ fromJSON(steps.config.outputs.claude)['classify_inline_comments'] }}
+        display_report: ${{ fromJSON(steps.config.outputs.claude)['display_report'] }}
+        exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['exclude_comments_by_actor'] }}
+        include_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['include_comments_by_actor'] }}
+        include_fix_links: ${{ fromJSON(steps.config.outputs.claude)['include_fix_links'] }}
+        label_trigger: ${{ fromJSON(steps.config.outputs.claude)['label_trigger'] }}
+        plugin_marketplaces: ${{ fromJSON(steps.config.outputs.claude)['plugin_marketplaces'] }}
+        plugins: ${{ fromJSON(steps.config.outputs.claude)['plugins'] }}
+        restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.claude)['restrict_untrusted_prs'] }}
+        show_full_output: ${{ fromJSON(steps.config.outputs.claude)['show_full_output'] }}
+        ssh_signing_key: ${{ fromJSON(steps.config.outputs.claude)['ssh_signing_key'] }}
+        trigger_phrase: ${{ fromJSON(steps.config.outputs.claude)['trigger_phrase'] }}
+        use_bedrock: ${{ fromJSON(steps.config.outputs.claude)['use_bedrock'] }}
+        use_commit_signing: ${{ fromJSON(steps.config.outputs.claude)['use_commit_signing'] }}
+        use_foundry: ${{ fromJSON(steps.config.outputs.claude)['use_foundry'] }}
+        use_vertex: ${{ fromJSON(steps.config.outputs.claude)['use_vertex'] }}
+        # end bind
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
+        path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
+        # The last of a repeated flag wins, and --allowedTools adds up. Only the user's
+        # settings count, never the ones in the pull request's checkout.
+        claude_args: |
+          --model sonnet --allowedTools "Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(jq:*)"
+          ${{ fromJSON(steps.config.outputs.claude).claude_args }}
+          --setting-sources user
+        # Claude reads what strangers wrote, so its token can push nothing. The deny rules
+        # only stop it from trying.
+        additional_permissions: |
+          contents: read
+        settings: |
+          {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
+        prompt: ${{ steps.prompt.outputs.text }}
+    - name: Explain a failed run
+      if: ${{ !cancelled() && steps.claude.outcome == 'failure' }}
+      shell: bash
+      env:
+        STEP_OUTCOME: ${{ steps.claude.outcome }}
+      run: '"$GITHUB_ACTION_PATH/../claude-review/explain-run.sh" "Filing the findings"'
+    - name: Check that the findings are tracked
+      if: ${{ always() && steps.check.outcome == 'success' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        ISSUE_LABEL: ${{ inputs.issue-label }}
+        FAILED_LABEL: ${{ inputs.failed-label }}
+        MARKER: ${{ steps.check.outputs.marker }}
+        PROMPT_OUTCOME: ${{ steps.prompt.outcome }}
+        STEP_OUTCOME: ${{ steps.claude.outcome }}
+      run: '"$GITHUB_ACTION_PATH/verify.sh"'

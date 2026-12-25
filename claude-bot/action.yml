@@ -1,0 +1,211 @@
+name: ci-kit claude-bot
+description: Answer an @claude comment, review or issue, with commits where it asks for them.
+# Runs in your own job, so it works on any runner. The job needs `contents: write`,
+# `pull-requests: write`, `issues: write`, `id-token: write` and `actions: read`. Check
+# out the repo first. The README has the triggers.
+#
+# It answers only people with write access, and leaves a green run for anybody else.
+inputs:
+  claude-code-oauth-token:
+    description: The Claude Code OAuth token
+    required: true
+  app-id:
+    description: |
+      The ID or client ID of a GitHub App of yours, to act as. Without one the Claude
+      app is used, which cannot change workflow files.
+    default: ''
+  app-private-key:
+    description: That app's private key
+    default: ''
+  instructions:
+    description: What the bot must know about this repo, in Markdown. It also reads the repo's CLAUDE.md.
+    default: ''
+  config:
+    description: |
+      YAML with the options for the wrapped actions, by their own names, under `claude`
+      (anthropics/claude-code-action) and `app` (actions/create-github-app-token).
+      claude_args adds to the kit's: a repeated flag replaces it, and --allowedTools
+      adds tools.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Find the kit
+      id: kit
+      shell: bash
+      env:
+        HAS_APP: ${{ inputs.app-id != '' }}
+        HAS_KEY: ${{ inputs.app-private-key != '' }}
+      run: |
+        [ "$HAS_APP" = "$HAS_KEY" ] || { echo "::error::claude-bot: app-id and app-private-key go together, and one of them is empty"; exit 1; }
+        echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Read the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.kit.outputs.path }}
+        CONFIG: ${{ inputs.config }}
+        INSTRUCTIONS: ${{ inputs.instructions }}
+      with:
+        script: await require(`${process.env.KIT}/setup.js`)({ core })
+    - name: Check who asks
+      id: ask
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        ACTOR: ${{ github.actor }}
+        ALLOWED_BOTS: ${{ fromJSON(steps.config.outputs.claude).allowed_bots }}
+        ALLOWED_NON_WRITE_USERS: ${{ fromJSON(steps.config.outputs.claude).allowed_non_write_users }}
+      run: '"$GITHUB_ACTION_PATH/may-ask.sh"'
+    # After that check: on a fork's pull request a stranger's comment has no secrets.
+    - name: Check the token
+      if: steps.ask.outputs.allowed == 'true' && inputs.claude-code-oauth-token == ''
+      shell: bash
+      run: |
+        echo "::error::claude-bot: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"
+        exit 1
+
+    # With retries, because one HTTP 429 fails the run otherwise. When this fails its
+    # output is empty and claude-code-action installs them.
+    - name: Install Claude Code
+      id: claude_install
+      if: steps.ask.outputs.allowed == 'true'
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/../claude-review/install-tool.sh" claude'
+    - name: Install Bun
+      id: bun_install
+      if: steps.ask.outputs.allowed == 'true'
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/../claude-review/install-tool.sh" bun'
+    - name: Sign in as the GitHub App
+      id: app
+      if: steps.ask.outputs.allowed == 'true' && inputs.app-id != ''
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        # bind app
+        enterprise: ${{ fromJSON(steps.config.outputs.app)['enterprise'] }}
+        github-api-url: ${{ fromJSON(steps.config.outputs.app)['github-api-url'] || github.api_url }}
+        owner: ${{ fromJSON(steps.config.outputs.app)['owner'] }}
+        permission-actions: ${{ fromJSON(steps.config.outputs.app)['permission-actions'] }}
+        permission-administration: ${{ fromJSON(steps.config.outputs.app)['permission-administration'] }}
+        permission-artifact-metadata: ${{ fromJSON(steps.config.outputs.app)['permission-artifact-metadata'] }}
+        permission-attestations: ${{ fromJSON(steps.config.outputs.app)['permission-attestations'] }}
+        permission-checks: ${{ fromJSON(steps.config.outputs.app)['permission-checks'] }}
+        permission-code-quality: ${{ fromJSON(steps.config.outputs.app)['permission-code-quality'] }}
+        permission-codespaces: ${{ fromJSON(steps.config.outputs.app)['permission-codespaces'] }}
+        permission-contents: ${{ fromJSON(steps.config.outputs.app)['permission-contents'] }}
+        permission-custom-properties-for-organizations: ${{ fromJSON(steps.config.outputs.app)['permission-custom-properties-for-organizations'] }}
+        permission-dependabot-secrets: ${{ fromJSON(steps.config.outputs.app)['permission-dependabot-secrets'] }}
+        permission-deployments: ${{ fromJSON(steps.config.outputs.app)['permission-deployments'] }}
+        permission-discussions: ${{ fromJSON(steps.config.outputs.app)['permission-discussions'] }}
+        permission-email-addresses: ${{ fromJSON(steps.config.outputs.app)['permission-email-addresses'] }}
+        permission-enterprise-custom-properties-for-organizations: ${{ fromJSON(steps.config.outputs.app)['permission-enterprise-custom-properties-for-organizations'] }}
+        permission-environments: ${{ fromJSON(steps.config.outputs.app)['permission-environments'] }}
+        permission-followers: ${{ fromJSON(steps.config.outputs.app)['permission-followers'] }}
+        permission-git-ssh-keys: ${{ fromJSON(steps.config.outputs.app)['permission-git-ssh-keys'] }}
+        permission-gpg-keys: ${{ fromJSON(steps.config.outputs.app)['permission-gpg-keys'] }}
+        permission-interaction-limits: ${{ fromJSON(steps.config.outputs.app)['permission-interaction-limits'] }}
+        permission-issues: ${{ fromJSON(steps.config.outputs.app)['permission-issues'] }}
+        permission-members: ${{ fromJSON(steps.config.outputs.app)['permission-members'] }}
+        permission-merge-queues: ${{ fromJSON(steps.config.outputs.app)['permission-merge-queues'] }}
+        permission-metadata: ${{ fromJSON(steps.config.outputs.app)['permission-metadata'] }}
+        permission-organization-administration: ${{ fromJSON(steps.config.outputs.app)['permission-organization-administration'] }}
+        permission-organization-announcement-banners: ${{ fromJSON(steps.config.outputs.app)['permission-organization-announcement-banners'] }}
+        permission-organization-copilot-agent-settings: ${{ fromJSON(steps.config.outputs.app)['permission-organization-copilot-agent-settings'] }}
+        permission-organization-copilot-seat-management: ${{ fromJSON(steps.config.outputs.app)['permission-organization-copilot-seat-management'] }}
+        permission-organization-custom-org-roles: ${{ fromJSON(steps.config.outputs.app)['permission-organization-custom-org-roles'] }}
+        permission-organization-custom-properties: ${{ fromJSON(steps.config.outputs.app)['permission-organization-custom-properties'] }}
+        permission-organization-custom-roles: ${{ fromJSON(steps.config.outputs.app)['permission-organization-custom-roles'] }}
+        permission-organization-events: ${{ fromJSON(steps.config.outputs.app)['permission-organization-events'] }}
+        permission-organization-external-properties-for-repos: ${{ fromJSON(steps.config.outputs.app)['permission-organization-external-properties-for-repos'] }}
+        permission-organization-hooks: ${{ fromJSON(steps.config.outputs.app)['permission-organization-hooks'] }}
+        permission-organization-packages: ${{ fromJSON(steps.config.outputs.app)['permission-organization-packages'] }}
+        permission-organization-personal-access-token-requests: ${{ fromJSON(steps.config.outputs.app)['permission-organization-personal-access-token-requests'] }}
+        permission-organization-personal-access-tokens: ${{ fromJSON(steps.config.outputs.app)['permission-organization-personal-access-tokens'] }}
+        permission-organization-plan: ${{ fromJSON(steps.config.outputs.app)['permission-organization-plan'] }}
+        permission-organization-projects: ${{ fromJSON(steps.config.outputs.app)['permission-organization-projects'] }}
+        permission-organization-secrets: ${{ fromJSON(steps.config.outputs.app)['permission-organization-secrets'] }}
+        permission-organization-self-hosted-runners: ${{ fromJSON(steps.config.outputs.app)['permission-organization-self-hosted-runners'] }}
+        permission-organization-user-blocking: ${{ fromJSON(steps.config.outputs.app)['permission-organization-user-blocking'] }}
+        permission-packages: ${{ fromJSON(steps.config.outputs.app)['permission-packages'] }}
+        permission-pages: ${{ fromJSON(steps.config.outputs.app)['permission-pages'] }}
+        permission-profile: ${{ fromJSON(steps.config.outputs.app)['permission-profile'] }}
+        permission-pull-requests: ${{ fromJSON(steps.config.outputs.app)['permission-pull-requests'] }}
+        permission-repository-custom-properties: ${{ fromJSON(steps.config.outputs.app)['permission-repository-custom-properties'] }}
+        permission-repository-hooks: ${{ fromJSON(steps.config.outputs.app)['permission-repository-hooks'] }}
+        permission-repository-projects: ${{ fromJSON(steps.config.outputs.app)['permission-repository-projects'] }}
+        permission-secret-scanning-alerts: ${{ fromJSON(steps.config.outputs.app)['permission-secret-scanning-alerts'] }}
+        permission-secrets: ${{ fromJSON(steps.config.outputs.app)['permission-secrets'] }}
+        permission-security-events: ${{ fromJSON(steps.config.outputs.app)['permission-security-events'] }}
+        permission-single-file: ${{ fromJSON(steps.config.outputs.app)['permission-single-file'] }}
+        permission-starring: ${{ fromJSON(steps.config.outputs.app)['permission-starring'] }}
+        permission-statuses: ${{ fromJSON(steps.config.outputs.app)['permission-statuses'] }}
+        permission-vulnerability-alerts: ${{ fromJSON(steps.config.outputs.app)['permission-vulnerability-alerts'] }}
+        permission-workflows: ${{ fromJSON(steps.config.outputs.app)['permission-workflows'] }}
+        repositories: ${{ fromJSON(steps.config.outputs.app)['repositories'] }}
+        skip-token-revoke: ${{ fromJSON(steps.config.outputs.app)['skip-token-revoke'] }}
+        # end bind
+        client-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.app-private-key }}
+    - name: Run Claude
+      id: claude
+      if: steps.ask.outputs.allowed == 'true'
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        # bind claude
+        additional_permissions: ${{ fromJSON(steps.config.outputs.claude)['additional_permissions'] }}
+        allow_fork_prs: ${{ fromJSON(steps.config.outputs.claude)['allow_fork_prs'] }}
+        allowed_bots: ${{ fromJSON(steps.config.outputs.claude)['allowed_bots'] }}
+        allowed_non_write_users: ${{ fromJSON(steps.config.outputs.claude)['allowed_non_write_users'] }}
+        anthropic_api_key: ${{ fromJSON(steps.config.outputs.claude)['anthropic_api_key'] }}
+        anthropic_federation_rule_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_federation_rule_id'] }}
+        anthropic_oidc_audience: ${{ fromJSON(steps.config.outputs.claude)['anthropic_oidc_audience'] }}
+        anthropic_organization_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_organization_id'] }}
+        anthropic_service_account_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_service_account_id'] }}
+        anthropic_workspace_id: ${{ fromJSON(steps.config.outputs.claude)['anthropic_workspace_id'] }}
+        assignee_trigger: ${{ fromJSON(steps.config.outputs.claude)['assignee_trigger'] }}
+        base_branch: ${{ fromJSON(steps.config.outputs.claude)['base_branch'] }}
+        bot_id: ${{ fromJSON(steps.config.outputs.claude)['bot_id'] }}
+        bot_name: ${{ fromJSON(steps.config.outputs.claude)['bot_name'] }}
+        branch_name_template: ${{ fromJSON(steps.config.outputs.claude)['branch_name_template'] }}
+        branch_prefix: ${{ fromJSON(steps.config.outputs.claude)['branch_prefix'] }}
+        classify_inline_comments: ${{ fromJSON(steps.config.outputs.claude)['classify_inline_comments'] }}
+        display_report: ${{ fromJSON(steps.config.outputs.claude)['display_report'] }}
+        exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['exclude_comments_by_actor'] }}
+        include_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['include_comments_by_actor'] }}
+        include_fix_links: ${{ fromJSON(steps.config.outputs.claude)['include_fix_links'] }}
+        label_trigger: ${{ fromJSON(steps.config.outputs.claude)['label_trigger'] }}
+        plugin_marketplaces: ${{ fromJSON(steps.config.outputs.claude)['plugin_marketplaces'] }}
+        plugins: ${{ fromJSON(steps.config.outputs.claude)['plugins'] }}
+        restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.claude)['restrict_untrusted_prs'] }}
+        settings: ${{ fromJSON(steps.config.outputs.claude)['settings'] }}
+        show_full_output: ${{ fromJSON(steps.config.outputs.claude)['show_full_output'] }}
+        ssh_signing_key: ${{ fromJSON(steps.config.outputs.claude)['ssh_signing_key'] }}
+        track_progress: ${{ fromJSON(steps.config.outputs.claude)['track_progress'] }}
+        trigger_phrase: ${{ fromJSON(steps.config.outputs.claude)['trigger_phrase'] }}
+        use_bedrock: ${{ fromJSON(steps.config.outputs.claude)['use_bedrock'] }}
+        use_commit_signing: ${{ fromJSON(steps.config.outputs.claude)['use_commit_signing'] }}
+        use_foundry: ${{ fromJSON(steps.config.outputs.claude)['use_foundry'] }}
+        use_sticky_comment: ${{ fromJSON(steps.config.outputs.claude)['use_sticky_comment'] }}
+        use_vertex: ${{ fromJSON(steps.config.outputs.claude)['use_vertex'] }}
+        # end bind
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        # Empty without an app, never github.token: only when this is empty does the
+        # action refuse a pull request that edits the workflow it runs in.
+        github_token: ${{ steps.app.outputs.token }}
+        path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
+        path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
+        # The last of a repeated flag wins, and --allowedTools adds up.
+        claude_args: |
+          --model sonnet --max-turns 50 --permission-mode default --allowedTools "Edit,MultiEdit,Write,Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(jq:*),Bash(yq:*)"
+          ${{ fromJSON(steps.config.outputs.claude).claude_args }}
+          ${{ steps.config.outputs.instructions }}
+    - name: Explain a failed run
+      if: ${{ !cancelled() && steps.claude.outcome == 'failure' }}
+      shell: bash
+      env:
+        STEP_OUTCOME: ${{ steps.claude.outcome }}
+      run: '"$GITHUB_ACTION_PATH/../claude-review/explain-run.sh" Claude'
