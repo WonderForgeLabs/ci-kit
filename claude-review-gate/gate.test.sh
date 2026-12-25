@@ -108,6 +108,10 @@ fresh; summary "$OLD"; expect 'gate-only still needs a review of this commit' 1 
 fresh; expect 'a skip reason passes with nothing graded' 0 'Not graded' SKIP_REASON='Dependabot' RESULT=
 no_write 'a skip writes nothing' 'api'
 
+fresh; expect 'no changed file in the reviewed paths passes, and says so' 0 'No changed file' \
+  RESULT="$(result '.nothing_to_review = true | .review_outcome = "skipped" | .review_ran = false | .gate_outcome = "skipped" | .verdict = null')"
+fresh; expect 'and still only for this commit' 1 'is for' RESULT="$(result ".nothing_to_review = true | .head_sha = \"$OLD\"")"
+
 # The optional parts.
 open='.verdict |= (.verdict = "fail" | .docs_count = 1 | .outstanding_findings = [{title: "m", fix_kind: "mechanical"}, {title: "d", fix_kind: "decision"}])'
 fresh; expect 'mechanical fixes start the fix workflow' 1 'workflows/fix.yml/dispatches' FIX_WORKFLOW=fix.yml RESULT="$(result "$open")"

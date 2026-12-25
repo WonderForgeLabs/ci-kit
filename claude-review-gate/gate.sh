@@ -81,6 +81,12 @@ if [ "$(field .head_sha)" != "$HEAD_SHA" ]; then
   fail "The review's result is for \`$(field .head_sha)\`, not for \`$HEAD_SHA\`."
 fi
 
+if [ "$(field .nothing_to_review)" = true ]; then
+  text='No changed file is in the paths that this repo reviews.'
+  echo "text=$text" >> "${GITHUB_OUTPUT:-/dev/null}"
+  pass "$text"
+fi
+
 # Quotes Claude's own error text. It is one line, so it stays in the quote.
 said() { [ -z "$1" ] || printf '\n\n**Claude said:**\n\n> %s' "$1"; }
 

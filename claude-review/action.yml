@@ -38,20 +38,17 @@ inputs:
   focus:
     description: Numbered areas to focus on for this repo, in Markdown
     default: Correctness, security, data loss, and the rules in the repo's CLAUDE.md files.
-  model:
-    description: The model that reviews
-    default: opus
-  gate-model:
-    description: The model that classifies the findings
-    default: sonnet
-  allowed-tools:
+  paths:
     description: |
-      The reviewer's tools. Editing files and changing the branch stay denied.
-      It needs Bash(gh:*) to post its review.
-    default: Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(shellcheck:*),Bash(jq:*),Bash(yq:*)
-  allowed-bots:
-    description: Bots whose pull requests are reviewed, comma-separated, or * for all
-    default: '*'
+      The files to review: the name of a filter in .github/ci-paths.yml, or
+      patterns, one a line, where `!` excludes. Empty reviews every changed file.
+    default: ''
+  config:
+    description: |
+      YAML with the options for the wrapped anthropics/claude-code-action, by its
+      own names, under `review` and `classify`. claude_args adds to the kit's: a
+      repeated flag replaces it, and --allowedTools adds tools.
+    default: ''
 outputs:
   result:
     description: A JSON object for claude-review-gate's `result` input
@@ -60,6 +57,7 @@ runs:
   using: composite
   steps:
     - name: Check the inputs
+      id: check
       shell: bash
       env:
         PR_NUMBER: ${{ inputs.pr-number }}
@@ -80,7 +78,8 @@ runs:
         [ "$HAS_TOKEN" = true ] || fail "claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"
         head=$(git rev-parse HEAD) || fail "check out the pull request's head first"
         [ "$head" = "$HEAD_SHA" ] || fail "the checkout is at $head, not at head-sha $HEAD_SHA"
-        from=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // "a deleted repo"') || fail "cannot read pull request $PR_NUMBER"
+        pull=$(gh api "repos/$REPO/pulls/$PR_NUMBER") || fail "cannot read pull request $PR_NUMBER"
+        from=$(jq -r '.head.repo.full_name // "a deleted repo"' <<<"$pull")
         if [ "$from" != "$REPO" ] && [ "$ALLOW_FORKS" != true ]; then
           fail "the pull request comes from $from. Set allow-forks to review it."
         fi
@@ -91,6 +90,20 @@ runs:
             -f description="The review is running." -f target_url="$RUN_URL" >/dev/null \
             || fail "cannot publish the '$CONTEXT' status. The job needs 'statuses: write'"
         fi
+        # A git ref holds no newline, so these are one line each.
+        echo "base=$(jq -r .base.ref <<<"$pull")" >> "$GITHUB_OUTPUT"
+        echo "kit=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+
+    - name: Read the paths and the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.check.outputs.kit }}
+        BASE: ${{ steps.check.outputs.base }}
+        PATHS: ${{ inputs.paths }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: await require(`${process.env.KIT}/setup.js`)({ core })
 
     # Installed once here, with retries, for every claude-code-action step below.
     # Left to itself, each step downloads both, and one HTTP 429 or 504 fails the
@@ -115,6 +128,7 @@ runs:
         HEAD_SHA: ${{ inputs.head-sha }}
         ABOUT: ${{ inputs.about }}
         FOCUS: ${{ inputs.focus }}
+        PATHS: ${{ steps.config.outputs.paths }}
       run: |
         set -euo pipefail
         for name in review resume; do
@@ -125,18 +139,54 @@ runs:
 
     - name: Review
       id: review
-      if: inputs.gate-only != 'true'
+      if: inputs.gate-only != 'true' && steps.config.outputs.nothing != 'true'
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
+        # bind review
+        allow_fork_prs: ${{ fromJSON(steps.config.outputs.review)['allow_fork_prs'] }}
+        allowed_bots: ${{ fromJSON(steps.config.outputs.review)['allowed_bots'] }}
+        allowed_non_write_users: ${{ fromJSON(steps.config.outputs.review)['allowed_non_write_users'] }}
+        anthropic_api_key: ${{ fromJSON(steps.config.outputs.review)['anthropic_api_key'] }}
+        anthropic_federation_rule_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_federation_rule_id'] }}
+        anthropic_oidc_audience: ${{ fromJSON(steps.config.outputs.review)['anthropic_oidc_audience'] }}
+        anthropic_organization_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_organization_id'] }}
+        anthropic_service_account_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_service_account_id'] }}
+        anthropic_workspace_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_workspace_id'] }}
+        assignee_trigger: ${{ fromJSON(steps.config.outputs.review)['assignee_trigger'] }}
+        base_branch: ${{ fromJSON(steps.config.outputs.review)['base_branch'] }}
+        bot_id: ${{ fromJSON(steps.config.outputs.review)['bot_id'] }}
+        bot_name: ${{ fromJSON(steps.config.outputs.review)['bot_name'] }}
+        branch_name_template: ${{ fromJSON(steps.config.outputs.review)['branch_name_template'] }}
+        branch_prefix: ${{ fromJSON(steps.config.outputs.review)['branch_prefix'] }}
+        classify_inline_comments: ${{ fromJSON(steps.config.outputs.review)['classify_inline_comments'] }}
+        display_report: ${{ fromJSON(steps.config.outputs.review)['display_report'] }}
+        exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['exclude_comments_by_actor'] }}
+        include_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['include_comments_by_actor'] }}
+        include_fix_links: ${{ fromJSON(steps.config.outputs.review)['include_fix_links'] }}
+        label_trigger: ${{ fromJSON(steps.config.outputs.review)['label_trigger'] }}
+        plugin_marketplaces: ${{ fromJSON(steps.config.outputs.review)['plugin_marketplaces'] }}
+        plugins: ${{ fromJSON(steps.config.outputs.review)['plugins'] }}
+        restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.review)['restrict_untrusted_prs'] }}
+        show_full_output: ${{ fromJSON(steps.config.outputs.review)['show_full_output'] }}
+        ssh_signing_key: ${{ fromJSON(steps.config.outputs.review)['ssh_signing_key'] }}
+        trigger_phrase: ${{ fromJSON(steps.config.outputs.review)['trigger_phrase'] }}
+        use_bedrock: ${{ fromJSON(steps.config.outputs.review)['use_bedrock'] }}
+        use_commit_signing: ${{ fromJSON(steps.config.outputs.review)['use_commit_signing'] }}
+        use_foundry: ${{ fromJSON(steps.config.outputs.review)['use_foundry'] }}
+        use_vertex: ${{ fromJSON(steps.config.outputs.review)['use_vertex'] }}
+        # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
-        allowed_bots: ${{ inputs.allowed-bots }}
-        # Only the settings below count, never the ones in the checkout: on a
-        # dispatched run the action does not take those from the base branch.
+        # The last of a repeated flag wins, so what the review depends on comes
+        # after the repo's own. Only the settings below count, never the ones in the
+        # checkout: on a dispatched run the action does not take those from the base
+        # branch.
         claude_args: |
-          --setting-sources user --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+          --model opus --allowedTools "Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(shellcheck:*),Bash(jq:*),Bash(yq:*)"
+          ${{ fromJSON(steps.config.outputs.review).claude_args }}
+          --setting-sources user
         additional_permissions: |
           actions: read
           contents: read
@@ -185,12 +235,46 @@ runs:
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
+        # bind review
+        allow_fork_prs: ${{ fromJSON(steps.config.outputs.review)['allow_fork_prs'] }}
+        allowed_bots: ${{ fromJSON(steps.config.outputs.review)['allowed_bots'] }}
+        allowed_non_write_users: ${{ fromJSON(steps.config.outputs.review)['allowed_non_write_users'] }}
+        anthropic_api_key: ${{ fromJSON(steps.config.outputs.review)['anthropic_api_key'] }}
+        anthropic_federation_rule_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_federation_rule_id'] }}
+        anthropic_oidc_audience: ${{ fromJSON(steps.config.outputs.review)['anthropic_oidc_audience'] }}
+        anthropic_organization_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_organization_id'] }}
+        anthropic_service_account_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_service_account_id'] }}
+        anthropic_workspace_id: ${{ fromJSON(steps.config.outputs.review)['anthropic_workspace_id'] }}
+        assignee_trigger: ${{ fromJSON(steps.config.outputs.review)['assignee_trigger'] }}
+        base_branch: ${{ fromJSON(steps.config.outputs.review)['base_branch'] }}
+        bot_id: ${{ fromJSON(steps.config.outputs.review)['bot_id'] }}
+        bot_name: ${{ fromJSON(steps.config.outputs.review)['bot_name'] }}
+        branch_name_template: ${{ fromJSON(steps.config.outputs.review)['branch_name_template'] }}
+        branch_prefix: ${{ fromJSON(steps.config.outputs.review)['branch_prefix'] }}
+        classify_inline_comments: ${{ fromJSON(steps.config.outputs.review)['classify_inline_comments'] }}
+        display_report: ${{ fromJSON(steps.config.outputs.review)['display_report'] }}
+        exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['exclude_comments_by_actor'] }}
+        include_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['include_comments_by_actor'] }}
+        include_fix_links: ${{ fromJSON(steps.config.outputs.review)['include_fix_links'] }}
+        label_trigger: ${{ fromJSON(steps.config.outputs.review)['label_trigger'] }}
+        plugin_marketplaces: ${{ fromJSON(steps.config.outputs.review)['plugin_marketplaces'] }}
+        plugins: ${{ fromJSON(steps.config.outputs.review)['plugins'] }}
+        restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.review)['restrict_untrusted_prs'] }}
+        show_full_output: ${{ fromJSON(steps.config.outputs.review)['show_full_output'] }}
+        ssh_signing_key: ${{ fromJSON(steps.config.outputs.review)['ssh_signing_key'] }}
+        trigger_phrase: ${{ fromJSON(steps.config.outputs.review)['trigger_phrase'] }}
+        use_bedrock: ${{ fromJSON(steps.config.outputs.review)['use_bedrock'] }}
+        use_commit_signing: ${{ fromJSON(steps.config.outputs.review)['use_commit_signing'] }}
+        use_foundry: ${{ fromJSON(steps.config.outputs.review)['use_foundry'] }}
+        use_vertex: ${{ fromJSON(steps.config.outputs.review)['use_vertex'] }}
+        # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
-        allowed_bots: ${{ inputs.allowed-bots }}
         claude_args: |
-          --resume ${{ steps.review.outputs.session_id }} --setting-sources user --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+          --model opus --allowedTools "Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(shellcheck:*),Bash(jq:*),Bash(yq:*)"
+          ${{ fromJSON(steps.config.outputs.review).claude_args }}
+          --setting-sources user --resume ${{ steps.review.outputs.session_id }}
         additional_permissions: |
           actions: read
           contents: read
@@ -203,7 +287,7 @@ runs:
     # and the gate fails on that by itself.
     - name: Find the review to grade
       id: summary
-      if: ${{ !cancelled() && steps.prompts.outcome == 'success' && (inputs.gate-only == 'true' || steps.review.outputs.execution_file != '') }}
+      if: ${{ !cancelled() && steps.prompts.outcome == 'success' && steps.config.outputs.nothing != 'true' && (inputs.gate-only == 'true' || steps.review.outputs.execution_file != '') }}
       continue-on-error: true
       shell: bash
       env:
@@ -227,16 +311,50 @@ runs:
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
+        # bind classify
+        allow_fork_prs: ${{ fromJSON(steps.config.outputs.classify)['allow_fork_prs'] }}
+        allowed_bots: ${{ fromJSON(steps.config.outputs.classify)['allowed_bots'] }}
+        allowed_non_write_users: ${{ fromJSON(steps.config.outputs.classify)['allowed_non_write_users'] }}
+        anthropic_api_key: ${{ fromJSON(steps.config.outputs.classify)['anthropic_api_key'] }}
+        anthropic_federation_rule_id: ${{ fromJSON(steps.config.outputs.classify)['anthropic_federation_rule_id'] }}
+        anthropic_oidc_audience: ${{ fromJSON(steps.config.outputs.classify)['anthropic_oidc_audience'] }}
+        anthropic_organization_id: ${{ fromJSON(steps.config.outputs.classify)['anthropic_organization_id'] }}
+        anthropic_service_account_id: ${{ fromJSON(steps.config.outputs.classify)['anthropic_service_account_id'] }}
+        anthropic_workspace_id: ${{ fromJSON(steps.config.outputs.classify)['anthropic_workspace_id'] }}
+        assignee_trigger: ${{ fromJSON(steps.config.outputs.classify)['assignee_trigger'] }}
+        base_branch: ${{ fromJSON(steps.config.outputs.classify)['base_branch'] }}
+        bot_id: ${{ fromJSON(steps.config.outputs.classify)['bot_id'] }}
+        bot_name: ${{ fromJSON(steps.config.outputs.classify)['bot_name'] }}
+        branch_name_template: ${{ fromJSON(steps.config.outputs.classify)['branch_name_template'] }}
+        branch_prefix: ${{ fromJSON(steps.config.outputs.classify)['branch_prefix'] }}
+        classify_inline_comments: ${{ fromJSON(steps.config.outputs.classify)['classify_inline_comments'] }}
+        display_report: ${{ fromJSON(steps.config.outputs.classify)['display_report'] }}
+        exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.classify)['exclude_comments_by_actor'] }}
+        include_comments_by_actor: ${{ fromJSON(steps.config.outputs.classify)['include_comments_by_actor'] }}
+        include_fix_links: ${{ fromJSON(steps.config.outputs.classify)['include_fix_links'] }}
+        label_trigger: ${{ fromJSON(steps.config.outputs.classify)['label_trigger'] }}
+        plugin_marketplaces: ${{ fromJSON(steps.config.outputs.classify)['plugin_marketplaces'] }}
+        plugins: ${{ fromJSON(steps.config.outputs.classify)['plugins'] }}
+        restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.classify)['restrict_untrusted_prs'] }}
+        show_full_output: ${{ fromJSON(steps.config.outputs.classify)['show_full_output'] }}
+        ssh_signing_key: ${{ fromJSON(steps.config.outputs.classify)['ssh_signing_key'] }}
+        trigger_phrase: ${{ fromJSON(steps.config.outputs.classify)['trigger_phrase'] }}
+        use_bedrock: ${{ fromJSON(steps.config.outputs.classify)['use_bedrock'] }}
+        use_commit_signing: ${{ fromJSON(steps.config.outputs.classify)['use_commit_signing'] }}
+        use_foundry: ${{ fromJSON(steps.config.outputs.classify)['use_foundry'] }}
+        use_vertex: ${{ fromJSON(steps.config.outputs.classify)['use_vertex'] }}
+        # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
-        allowed_bots: ${{ inputs.allowed-bots }}
         additional_permissions: |
           contents: read
           issues: read
           pull_requests: read
         claude_args: |
-          --setting-sources user --allowedTools "Read,Glob,Grep,LS,Bash(gh:*),Bash(jq:*)" --model "${{ inputs.gate-model }}"
+          --model sonnet --allowedTools "Read,Glob,Grep,LS,Bash(gh:*),Bash(jq:*)"
+          ${{ fromJSON(steps.config.outputs.classify).claude_args }}
+          --setting-sources user
           --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outstanding_findings":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"severity":{"type":"string"},"fix_kind":{"type":"string","enum":["mechanical","decision"]}},"required":["title","fix_kind"]}},"addressed_count":{"type":"integer"},"docs_count":{"type":"integer"},"non_blocking_count":{"type":"integer"},"reason":{"type":"string"}},"required":["verdict","reason","docs_count","outstanding_findings"]}'
         prompt: ${{ steps.summary.outputs.prompt }}
     - name: Explain a failed classification
@@ -254,6 +372,7 @@ runs:
       env:
         HEAD_SHA: ${{ inputs.head-sha }}
         GATE_ONLY: ${{ inputs.gate-only }}
+        NOTHING: ${{ steps.config.outputs.nothing }}
         REVIEW_OUTCOME: ${{ steps.review.outcome }}
         REVIEW_LOG: ${{ steps.review.outputs.execution_file }}
         REVIEW_ERROR: ${{ steps.review_error.outputs.reason }}
@@ -267,6 +386,7 @@ runs:
         result=$(jq -cn --argjson verdict "$VERDICT" '{
           head_sha: env.HEAD_SHA,
           gate_only: (env.GATE_ONLY == "true"),
+          nothing_to_review: (env.NOTHING == "true"),
           review_outcome: env.REVIEW_OUTCOME,
           review_ran: (env.REVIEW_LOG != ""),
           review_error: env.REVIEW_ERROR,
