@@ -196,7 +196,8 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 
 - **Your repo's own config file wins.** When the root has a `.yamllint`,
   `.markdownlint.jsonc`, `.markdownlint-cli2.jsonc`, `.shellcheckrc`, `.hadolint.yaml`
-  or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules.
+  or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules. The
+  other names that a linter knows, such as `.yamllint.yml`, count too.
   Without one, the kit's rules in [`lint/defaults`](lint/defaults) count for yamllint
   and markdownlint, and the linter's own defaults for the others. A `globs` in your
   `.markdownlint-cli2.jsonc` also replaces the files that markdownlint gets.
