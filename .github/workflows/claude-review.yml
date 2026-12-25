@@ -67,7 +67,7 @@ jobs:
             2. **Callers.** An input, an output or a default that changes breaks a repo
                that updates its pin, so it needs a new major version in `VERSION`.
             3. **Injection.** Text from a pull request reaches a script through `env:`,
-               never through `${{ }}` inside `run:`.
+               never as an expression inside `run:`.
             4. **This repo is public.** No secret, internal host name or private repo's
                code.
             5. **Shell.** Quoting, `set -euo pipefail` side effects, and a test for each
