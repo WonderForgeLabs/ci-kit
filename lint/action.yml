@@ -1,0 +1,91 @@
+name: ci-kit lint
+description: Lint the files that git tracks, with the repo's own config for each linter where it has one.
+# Check out first. Every linter runs, also when an earlier one found something.
+inputs:
+  linters:
+    description: The linters to run. One with no file to lint is skipped.
+    default: actionlint shellcheck yamllint markdownlint hadolint
+  paths:
+    description: |
+      The files to lint: the name of a filter in .github/ci-paths.yml, or
+      patterns, one a line, where `!` excludes. Empty lints every tracked file.
+    default: ''
+  config:
+    description: |
+      YAML with options for each linter, under its name. `args` holds the linter's
+      own flags. markdownlint has none; it reads its config file.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Find the kit
+      id: kit
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Choose the files
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.kit.outputs.path }}
+        LINTERS: ${{ inputs.linters }}
+        PATHS: ${{ inputs.paths }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: await require(`${process.env.KIT}/plan.js`)({ core })
+    - name: actionlint
+      id: actionlint
+      if: fromJSON(steps.config.outputs.run).actionlint
+      continue-on-error: true
+      shell: bash
+      env:
+        LINT_DIR: ${{ steps.config.outputs.dir }}
+        ARGS: ${{ fromJSON(steps.config.outputs.actionlint).args }}
+      run: '"$GITHUB_ACTION_PATH/run-linter.sh" actionlint'
+    - name: shellcheck
+      id: shellcheck
+      if: fromJSON(steps.config.outputs.run).shellcheck
+      continue-on-error: true
+      shell: bash
+      env:
+        LINT_DIR: ${{ steps.config.outputs.dir }}
+        ARGS: ${{ fromJSON(steps.config.outputs.shellcheck).args }}
+      run: '"$GITHUB_ACTION_PATH/run-linter.sh" shellcheck'
+    - name: yamllint
+      id: yamllint
+      if: fromJSON(steps.config.outputs.run).yamllint
+      continue-on-error: true
+      shell: bash
+      env:
+        LINT_DIR: ${{ steps.config.outputs.dir }}
+        ARGS: ${{ fromJSON(steps.config.outputs.yamllint).args }}
+      run: '"$GITHUB_ACTION_PATH/run-linter.sh" yamllint'
+    - name: hadolint
+      id: hadolint
+      if: fromJSON(steps.config.outputs.run).hadolint
+      continue-on-error: true
+      shell: bash
+      env:
+        LINT_DIR: ${{ steps.config.outputs.dir }}
+        ARGS: ${{ fromJSON(steps.config.outputs.hadolint).args }}
+      run: '"$GITHUB_ACTION_PATH/run-linter.sh" hadolint'
+    - name: markdownlint
+      id: markdownlint
+      if: fromJSON(steps.config.outputs.run).markdownlint
+      continue-on-error: true
+      uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+      with:
+        # bind markdownlint
+        # end bind
+        # The files are in the config: there can be more than fit in an input.
+        globs: ''
+        config: ${{ steps.config.outputs.markdown_config }}
+    - name: Result
+      shell: bash
+      env:
+        RESULTS: |
+          actionlint ${{ steps.actionlint.outcome }}
+          shellcheck ${{ steps.shellcheck.outcome }}
+          yamllint ${{ steps.yamllint.outcome }}
+          hadolint ${{ steps.hadolint.outcome }}
+          markdownlint ${{ steps.markdownlint.outcome }}
+      run: '"$GITHUB_ACTION_PATH/result.sh"'

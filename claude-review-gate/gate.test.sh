@@ -125,7 +125,7 @@ described 'a skip' Dependabot
 
 # A hold comes first.
 held() { jq --arg l "$1" '.labels = [{name: "bug"}, {name: $l}]' "$FAKE/pull.json" > "$FAKE/p" && mv "$FAKE/p" "$FAKE/pull.json"; }
-hold=$'do not merge\ndo-not-merge\n'
+hold=$'do not merge \ndo-not-merge\n'
 fresh; held 'do-not-merge'; expect 'a hold label fails a clean review' 1 'holds this pull request' HOLD_LABELS="$hold" RESULT="$(result)"
 described 'a hold' "On hold: the label 'do-not-merge' is on this pull request."
 fresh; held 'Do Not Merge'; expect 'a hold label also beats a reason to skip' 1 'holds this pull request' HOLD_LABELS="$hold" SKIP_REASON=Dependabot

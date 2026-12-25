@@ -78,7 +78,7 @@ if [ -n "${HOLD_LABELS:-}" ]; then
   if ! labels=$(api api "repos/$REPO/pulls/$PR_NUMBER" --jq '.labels[].name'); then
     fail "This pull request's labels could not be read, so it could be on hold."
   fi
-  held=$(grep -m 1 -ixFf <(grep . <<<"$HOLD_LABELS") <<<"$labels" || true)
+  held=$(grep -m 1 -ixFf <(sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' <<<"$HOLD_LABELS") <<<"$labels" || true)
   if [ -n "$held" ]; then
     status_text "On hold: the label '$held' is on this pull request."
     fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
