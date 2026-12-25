@@ -46,6 +46,11 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Node tests
+        run: node --test
+      # Each wrapped action's options must match the version that is pinned.
+      - name: Options of the wrapped actions
+        run: node tools/bind.js --check
       - name: actionlint
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
 

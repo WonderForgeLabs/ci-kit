@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the paths this change touches, one per line, for select-lanes.sh.
+# Prints the paths this change touches, one per line, for select-lanes.
 #
 # A pull_request reads its merge commit against the base: check out with
 # fetch-depth: 2. A merge_group reads its commit against QUEUE_BASE

@@ -21,39 +21,67 @@ job names, and the required check names that rulesets pin, do not change.
 | Action | What it does |
 |---|---|
 | `changed-paths` | Writes the paths a `pull_request` or `merge_group` change touches to a file. |
-| `select-lanes` | Decides which lanes a change needs, from a lanes config file in your repo. |
+| `select-lanes` | Decides which lanes a change needs, from the path filters in your repo. |
 | `gate-assert` | Fails the gate job unless every job the change needs succeeded. |
 | `claude-review` | Reviews a pull request with Claude and classifies the findings. |
 | `claude-review-gate` | Passes or fails the pull request on those findings, as a commit status. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
-Each script has a `*.test.sh` file beside it. The tests run in this repo's CI.
+Each script has a test file beside it. The tests run in this repo's CI.
 
-## Lanes config
+## Path filters
 
-Put the lane rules in `.github/ci-lanes.conf`. A lane is true when a changed
-path that is not docs matches its regular expression (ERE).
+Name the parts of your repo once, in `.github/ci-paths.yml`:
 
-```text
-# Fragments that later rules use as ${name}.
-def wiring = ^\.github/workflows/ci\.yml$|^\.github/ci-lanes\.conf$
-
-lane dotnet = ^(src/.+\.(cs|csproj)$|tests/|Directory\.(Build|Packages)\.props$)|${wiring}
-lane web    = ^(src/web/|src/lenses/)|${wiring}
-# A lane can include another lane.
-lane e2e    = (${dotnet})|(${web})
-
-docs = ^(docs/.+\.md|(.+/)?(CLAUDE|AGENTS)\.md)$
-keep = (^|/)vendor/
+```yaml
+web: ['src/web/**', 're:^package(-lock)?\.json$']
+api: ['src/api/**', '!src/api/generated/**']
+docs: ['docs/**', '**/CLAUDE.md', '!**/vendor/**']
 ```
 
-- `def`: a named fragment. It is not printed.
-- `lane`: printed as `<name>=true|false`, in file order.
-- `docs`: paths that select no lane. When every changed path is docs,
-  `docs_only` is true.
-- `keep`: paths that are never docs, even when `docs` matches.
+- A pattern is a glob with the rules of GitHub's own `paths:`. `re:` in front makes
+  it a JavaScript regular expression. `!` in front excludes.
+- The last pattern that matches a path decides. A list with only `!` patterns starts
+  from every path.
+- Quote a pattern that starts with `*` or `!`, or that has a comma or bracket.
+- A filter can include another one through a YAML anchor. A name that starts with `_`
+  is only a part for others, not a lane:
 
-A config error stops the run with exit 2. It never reads as "no lanes".
+  ```yaml
+  _wiring: &wiring [Dockerfile, .github/workflows/ci.yml]
+  api: &api [*wiring, 'src/api/**']
+  e2e: [*api, 'e2e/**']
+  ```
+
+A mistake in the file fails the job. It never reads as "nothing matches".
+
+`select-lanes` turns each filter into a lane, true when the change touches it. The
+name `docs` is special: a path in it selects no other lane, and `docs_only` is true
+when every changed path is in it. A change to the filters file selects every lane.
+
+## Settings of a shared job
+
+A job that wraps other actions takes the same two inputs:
+
+```yaml
+- uses: WonderForgeLabs/ci-kit/claude-review@<sha> # v2.0.0
+  with:
+    claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    paths: web
+    config: |
+      review:
+        claude_args: --max-turns 60
+        show_full_output: true
+```
+
+- `paths` limits the job to some files. Give the name of a filter, or patterns, one a
+  line.
+- `config` has one property for each step inside the job. What you put under it goes
+  to that step unchanged, by the wrapped action's own option names.
+
+An option that the step does not have fails the job, and so does one that the kit has
+to set itself; the message says what to use instead. `config` is not a place for a
+secret that GitHub does not know: pass `${{ secrets.NAME }}`, which the log masks.
 
 ## Example
 
@@ -74,7 +102,7 @@ jobs:
         with:
           fetch-depth: 2 # changed-paths needs the merge commit's parents
       - id: lanes
-        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v1.0.0
+        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v2.0.0
 
   web:
     needs: lanes
@@ -94,8 +122,8 @@ jobs:
           fetch-depth: 2
       # Select the lanes again. Do not trust the job that the gate checks.
       - id: lanes
-        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v1.0.0
-      - uses: WonderForgeLabs/ci-kit/gate-assert@<sha> # v1.0.0
+        uses: WonderForgeLabs/ci-kit/select-lanes@<sha> # v2.0.0
+      - uses: WonderForgeLabs/ci-kit/gate-assert@<sha> # v2.0.0
         with:
           checks: |
             true ${{ needs.lanes.result }} Select lanes
@@ -118,6 +146,11 @@ your repo, replace its two local `uses:` lines with
 
 - **Say what your repo is** in `about`, and what to look for in `focus`. The rest
   of the review's instructions come with the kit.
+- **Limit it** with `paths`. The filters file is read from the base branch, so a pull
+  request cannot take its own files out of the review. When none of the changed files
+  is in scope, the gate passes and says so.
+- **Set the review's own options** with `config`, under `review`, and those of the
+  step that sorts the findings under `classify`.
 - **Require the commit status** (`status-context`, by default `claude-review`) in
   your branch rule, not the job. GitHub counts a skipped job as a pass.
 - **Grade again without a new review**: run the workflow by hand with `gate_only`,
@@ -134,6 +167,12 @@ your repo, replace its two local `uses:` lines with
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.
+
+## Wrapped actions
+
+`node tools/bind.js` reads the options of each action that the kit wraps, at its
+pinned commit, and writes them into the kit's action. CI fails when they differ, so
+after an update of a wrapped action, run it on that pull request.
 
 ## Versions
 

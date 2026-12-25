@@ -1,4 +1,4 @@
-# eh-homelab/ScadBuddy's select-lanes.test.sh table at 56114158a, for scadbuddy.conf.
+# eh-homelab/ScadBuddy's select-lanes.test.sh table at 56114158a, for scadbuddy.yml.
 # <backend agent_durable rust image android frontend agent docs_only> | <path>...
 true false false true false true true false | backend/scadbuddy/main.py
 true false false true false true true false | models/keychain/model.scad

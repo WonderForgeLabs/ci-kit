@@ -1,56 +1,47 @@
 name: ci-kit select-lanes
-description: Decide which path-selected CI lanes a change needs, from a per-repo lanes config.
-# Check out with fetch-depth: 2 first. A push, schedule or dispatch, or a diff
-# that cannot be read, selects every lane. See select-lanes.sh for the config
-# format. Read a lane as fromJSON(steps.<id>.outputs.lanes).<lane>.
+description: Decide which of a repo's path filters a change matches, to run only the CI jobs it needs.
+# Check out with fetch-depth: 2 first. Each filter in the file is a lane. A push,
+# schedule or dispatch, a diff that cannot be read, or a change to the filters file
+# itself selects every lane. Read one as fromJSON(steps.<id>.outputs.lanes).<lane>.
 inputs:
-  config:
-    description: The lanes config file
-    default: .github/ci-lanes.conf
+  file:
+    description: The path filters file. See the README for its format.
+    default: .github/ci-paths.yml
   all:
     description: true to select every lane whatever the change
     default: 'false'
 outputs:
   lanes:
-    description: 'A JSON object of lane name to boolean, for example {"web":true,"api":false}'
-    value: ${{ steps.run.outputs.lanes }}
+    description: 'A JSON object of filter name to boolean, for example {"web":true,"api":false}'
+    value: ${{ steps.select.outputs.lanes }}
   docs_only:
-    description: true when every changed path is docs
-    value: ${{ steps.run.outputs.docs_only }}
+    description: true when every changed path matches the filter named docs
+    value: ${{ steps.select.outputs.docs_only }}
   diff_read:
     description: true when the lanes came from the change's diff, false when every lane was selected
-    value: ${{ steps.run.outputs.diff_read }}
+    value: ${{ steps.select.outputs.diff_read }}
 runs:
   using: composite
   steps:
-    - id: run
+    - name: Read the changed paths
+      id: changed
       shell: bash
       env:
         EVENT_NAME: ${{ github.event_name }}
         QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
-        CONFIG: ${{ inputs.config }}
-        ALL: ${{ inputs.all }}
       run: |
         set -euo pipefail
-        select="$GITHUB_ACTION_PATH/select-lanes.sh"
-        changed="$RUNNER_TEMP/ci-kit-changed-paths.txt"
-        if [ "$ALL" = true ]; then
-          diff_read=false; out=$("$select" --config "$CONFIG" all)
-        elif "$GITHUB_ACTION_PATH/../changed-paths/changed-paths.sh" >"$changed"; then
-          diff_read=true; out=$("$select" --config "$CONFIG" <"$changed")
-        else
-          diff_read=false; out=$("$select" --config "$CONFIG" all)
-        fi
-        json='{'; sep=''
-        while IFS='=' read -r lane value; do
-          if [ "$lane" = docs_only ]; then docs_only="$value"; continue; fi
-          json+="$sep\"$lane\":$value"; sep=','
-        done <<<"$out"
-        json+='}'
-        {
-          echo "lanes=$json"
-          echo "docs_only=$docs_only"
-          echo "diff_read=$diff_read"
-        } >>"$GITHUB_OUTPUT"
-        echo "Diff read: $diff_read"
-        echo "$out"
+        file="$RUNNER_TEMP/ci-kit-changed-paths.txt"
+        if "$GITHUB_ACTION_PATH/../changed-paths/changed-paths.sh" > "$file"; then read=true; else read=false; fi
+        { echo "read=$read"; echo "file=$file"; echo "kit=$GITHUB_ACTION_PATH"; } >> "$GITHUB_OUTPUT"
+    - name: Select the lanes
+      id: select
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.changed.outputs.kit }}
+        CHANGED: ${{ steps.changed.outputs.file }}
+        READ: ${{ steps.changed.outputs.read }}
+        FILE: ${{ inputs.file }}
+        ALL: ${{ inputs.all }}
+      with:
+        script: await require(`${process.env.KIT}/select-lanes.js`)({ core })

@@ -87,14 +87,14 @@ runs:
         HEAD_SHA: ${{ inputs.head-sha }}
         CONTEXT: ${{ inputs.status-context }}
         PASSED: ${{ steps.gate.outputs.passed }}
-        SKIP_REASON: ${{ inputs.skip-reason }}
+        TEXT: ${{ inputs.skip-reason || steps.gate.outputs.text || 'Blocking review findings are settled.' }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         set -euo pipefail
         # Anything but a clean pass is a failure, never a missing status.
         if [ "$PASSED" = true ]; then
           state=success
-          text="${SKIP_REASON:-Blocking review findings are settled.}"
+          text="$TEXT"
         else
           state=failure
           text="Blocking review findings are open, or the review did not finish."

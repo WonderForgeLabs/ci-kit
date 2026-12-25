@@ -1,0 +1,73 @@
+# eh-homelab/ScadBuddy's lanes at 56114158a, as path filters. The test runs
+# ScadBuddy's own table against this file, to prove that it selects the same lanes.
+_ci: &ci
+  - .github/workflows/ci.yml
+  - 're:^\.github/scripts/(select-lanes|changed-paths)(\.test)?\.sh$'
+_wiring: &wiring [Dockerfile, .dockerignore, *ci]
+_api_spec: &api_spec [backend/scadbuddy/**, backend/scripts/**, backend/pyproject.toml, backend/uv.lock]
+
+backend: &backend
+  - *wiring
+  - backend/**
+  - models/**
+  - deploy/camera/**
+  - deploy/grafana/**
+  - deploy/security/**
+  - test-fixtures/**
+  - e2e-stack/**
+  - workers/rust/vectors/**
+  - workers/playwright-mcp/browser-vectors.json
+  - 're:^tools/go/core/internal/(bus|inventory/(store|activities|money)|publish)/testdata/'
+  - frontend/page-csp.txt
+  - THIRD_PARTY_NOTICES.md
+  - .gitattributes
+  - .github/scripts/merge-test-durations.sh
+agent_durable:
+  - *wiring
+  - agent-durable/**
+  - agent/**
+  - backend/scadbuddy/migrations_agent/**
+  - backend/pyproject.toml
+  - backend/uv.lock
+  - 're:^\.github/scripts/(uv-git-pin|harness-pin)(\.test)?\.sh$'
+rust: [*wiring, workers/rust/**]
+image:
+  - *backend
+  - frontend/**
+  - deploy/cups/**
+  - scripts/gen-api-request-defaults.mjs
+  - tools/go/**
+  - go.work
+  - go.work.sum
+  - vendor/**
+  - 're:^\.github/scripts/(bambuddy-fs-live|fonts-probe)\.sh$'
+android: [*ci, app/**]
+frontend:
+  - *ci
+  - *api_spec
+  - frontend/**
+  - models/**
+  - test-fixtures/**
+  - backend/tests/storefront/**
+  - scripts/gen-api-request-defaults.mjs
+  - tools/go/core/internal/inventory/routes/problems.go
+agent:
+  - *wiring
+  - *api_spec
+  - agent/**
+  - plugins/**
+  - frontend/src/agent/**
+  - frontend/src/api/**
+  - models/**
+  - test-fixtures/**
+  - scripts/gen-api-request-defaults.mjs
+  - workers/playwright-mcp/**
+  - docs/superpowers/specs/2026-09-22-scadbuddy-design.md
+
+docs:
+  - docs/**.md
+  - '**/CLAUDE.md'
+  - '**/AGENTS.md'
+  - '!**/vendor/**'
+  - '!docs/superpowers/specs/2026-09-22-scadbuddy-design.md'
+  - '!docs/inventory-model/README.md'
