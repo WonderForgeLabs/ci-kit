@@ -235,7 +235,9 @@ steps:
 - **`npm-publish`** takes a `directory`. **`nuget-publish`** takes `projects`, one a line.
   Both take the version from a tag such as `v1.2.3`, or else from the package itself,
   publish to GitHub Packages, and leave a version alone that is already there. An npm
-  prerelease gets the tag `next`, unless `args` names another.
+  prerelease gets the tag `next`, unless `args` names another. With no
+  `package-lock.json`, `npm-publish` installs nothing: do that in a step before it. The
+  job's own token goes to GitHub Packages only; give a `token` for another registry.
 - To build only what a change touches, put `select-lanes` in front.
 
 ## Wrapped actions

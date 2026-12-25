@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
-# Packs the projects in PROJECTS (one a line) and pushes the packages to SOURCE. A
+# Packs the projects in PROJECTS (one a line) and pushes the packages to SOURCE,
+# or with none to GitHub Packages. A
 # version that the source already has is left alone, so a run can be repeated.
 #
 # VERSION, or a tag such as v1.2.3, sets the version. With neither, each project has its own.
-# API_KEY, PACK_ARGS and PUSH_ARGS come from the action.
+# TOKEN, JOB_TOKEN, PACK_ARGS and PUSH_ARGS come from the action.
 set -euo pipefail
+
+# The job's own token goes to GitHub Packages and to no other source.
+key="${TOKEN:-}"
+if [ -z "${SOURCE:-}" ]; then
+  SOURCE="https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER:?}/index.json"
+  key="${key:-${JOB_TOKEN:-}}"
+fi
+unset TOKEN JOB_TOKEN
 
 version="${VERSION:-}"
 if [ -z "$version" ] && [ "${GITHUB_REF_TYPE:-}" = tag ] && [[ "${GITHUB_REF_NAME:-}" == v[0-9]* ]]; then version="${GITHUB_REF_NAME#v}"; fi
@@ -29,5 +38,5 @@ if [ "$count" -eq 0 ] || [ "${#packages[@]}" -lt "$count" ]; then
   exit 1
 fi
 for package in "${packages[@]}"; do
-  dotnet nuget push "$package" --source "${SOURCE:?}" --skip-duplicate ${API_KEY:+--api-key "$API_KEY"} "${push[@]}"
+  dotnet nuget push "$package" --source "$SOURCE" --skip-duplicate ${key:+--api-key "$key"} "${push[@]}"
 done

@@ -12,8 +12,8 @@ inputs:
     description: The registry to publish to
     default: https://npm.pkg.github.com
   token:
-    description: Signs in to the registry
-    default: ${{ github.token }}
+    description: Signs in to the registry. Empty is the job's own token, for GitHub Packages only.
+    default: ''
   config:
     description: |
       YAML with the options for each step: `node` (actions/setup-node, by its own
@@ -59,7 +59,8 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
         REGISTRY: ${{ inputs.registry }}
-        NODE_AUTH_TOKEN: ${{ inputs.token }}
+        TOKEN: ${{ inputs.token }}
+        JOB_TOKEN: ${{ github.token }}
         INSTALL_ARGS: ${{ fromJSON(steps.config.outputs.install).args }}
         PUBLISH_ARGS: ${{ fromJSON(steps.config.outputs.publish).args }}
       run: '"$GITHUB_ACTION_PATH/publish.sh"'

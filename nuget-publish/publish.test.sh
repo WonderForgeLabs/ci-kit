@@ -24,7 +24,7 @@ check() {
   local name="$1" want="$2" text="$3" got=0
   shift 3
   : > "$LOG"
-  env -u GITHUB_REF_TYPE -u GITHUB_REF_NAME SOURCE=https://s PROJECTS=src/A API_KEY=k "$@" "$here/publish.sh" > "$tmp/out" 2>&1 || got=$?
+  env -u GITHUB_REF_TYPE -u GITHUB_REF_NAME SOURCE=https://s PROJECTS=src/A TOKEN=k JOB_TOKEN=j "$@" "$here/publish.sh" > "$tmp/out" 2>&1 || got=$?
   if [ "$got" != "$want" ] || [ "$(cat "$LOG")" != "$text" ]; then
     echo "FAIL: $name: exit $got, want $want with:"; echo "$text"; echo '--- got'; cat "$LOG" "$tmp/out"; fail=1
   fi
@@ -40,7 +40,9 @@ check 'projects are trimmed, and blank lines skipped' 0 \
   "$pack"$'\npack src/B C --configuration Release --output OUT\n'"$push"$'\nnuget push B C.nupkg --source https://s --skip-duplicate --api-key k' \
   PROJECTS=$'\n  src/A  \n\n\tsrc/B C\n'
 check 'args' 0 "$pack --no-restore -v q"$'\n'"$push --timeout 9" PACK_ARGS=$'--no-restore\n-v q' PUSH_ARGS='--timeout 9'
-check 'no key' 0 "$pack"$'\n'"${push% --api-key k}" API_KEY=
+check "no key: the job's token does not go to another source" 0 "$pack"$'\n'"${push% --api-key k}" TOKEN=
+check "the job's token goes to GitHub Packages" 0 \
+  "$pack"$'\nnuget push A.nupkg --source https://nuget.pkg.github.com/me/index.json --skip-duplicate --api-key j' TOKEN='' SOURCE='' GITHUB_REPOSITORY_OWNER=me
 check 'a project that makes no package fails, and nothing is pushed' 1 "$pack" NO_PACKAGE=1
 check 'only blank projects fail' 1 '' PROJECTS=$' \n '
 exit "$fail"
