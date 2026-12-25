@@ -25,6 +25,7 @@ job names, and the required check names that rulesets pin, do not change.
 | `gate-assert` | Fails the gate job unless every job the change needs succeeded. |
 | `claude-review` | Reviews a pull request with Claude and classifies the findings. |
 | `claude-review-gate` | Passes or fails the pull request on those findings, as a commit status. |
+| `lint` | Runs actionlint, shellcheck, yamllint, markdownlint and hadolint. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
 Each script has a test file beside it. The tests run in this repo's CI.
@@ -169,6 +170,32 @@ your repo, replace its two local `uses:` lines with
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.
+
+## Linting
+
+```yaml
+- uses: actions/checkout@<sha> # v7
+- uses: WonderForgeLabs/ci-kit/lint@<sha> # v2.1.0
+  with:
+    linters: actionlint shellcheck yamllint # default: these, markdownlint and hadolint
+    paths: |
+      !**/vendor/**
+    config: |
+      shellcheck:
+        args: --severity=warning
+```
+
+- **Your repo's own config file wins.** When the root has a `.yamllint`,
+  `.markdownlint.jsonc`, `.markdownlint-cli2.jsonc`, `.shellcheckrc`, `.hadolint.yaml`
+  or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules.
+  Without one, the kit's rules in [`lint/defaults`](lint/defaults) count for yamllint
+  and markdownlint, and the linter's own defaults for the others.
+- It lints the files that git tracks. A linter with no file to lint is skipped.
+- Every linter runs, also after one has failed. The last step names those that failed.
+- The kit pins each linter's version, so an update of the kit is what changes the rules.
+- `config` takes `args`, the linter's own flags. `markdownlint` takes the options of
+  [markdownlint-cli2-action](https://github.com/DavidAnson/markdownlint-cli2-action).
+- The runner needs Linux and, for yamllint, `python3` with `pip`.
 
 ## Wrapped actions
 

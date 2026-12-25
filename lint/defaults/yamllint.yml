@@ -1,0 +1,11 @@
+# Used when the repo has no .yamllint file.
+extends: default
+rules:
+  line-length: disable
+  document-start: disable
+  comments-indentation: disable
+  comments: {min-spaces-from-content: 1}
+  braces: {min-spaces-inside: 0, max-spaces-inside: 1}
+  brackets: {min-spaces-inside: 0, max-spaces-inside: 1}
+  # `on:` in a workflow is a key, not a boolean.
+  truthy: {check-keys: false}

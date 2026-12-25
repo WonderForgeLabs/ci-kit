@@ -40,6 +40,7 @@ Every finding goes in exactly one of three sections. Only Blocking findings stop
 the merge, so classify with care.
 
 **Blocking**, only these:
+
 - A correctness bug that a caller or user can actually hit.
 - A security issue: injection, a secret that reaches a log or a client, untrusted
   code that reaches a trusted place.
@@ -50,6 +51,7 @@ the merge, so classify with care.
 - No test at all for behaviour that this change adds or changes.
 
 End each Blocking finding with exactly one of these lines:
+
 - `**Fix kind:** mechanical`: there is one obvious fix, you can state it in full,
   and it stays in the files that the finding names.
 - `**Fix kind:** decision`: the fix needs a design, security or product choice, or
@@ -68,6 +70,7 @@ One line each, about 5 at most. Do not repeat one that an earlier review raised 
 the author declined.
 
 **Leave out entirely**:
+
 - Formatting that a linter owns, and phrasing that is true but could be nicer.
 - Problems that were there before and that this change does not cause, expose or
   worsen. Unchanged code that this change breaks is in scope.

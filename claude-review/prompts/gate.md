@@ -21,6 +21,7 @@ The verdict is `pass` only when every Blocking finding is addressed, and `fail`
 otherwise. Findings in the other two sections never change it.
 
 Return:
+
 - `verdict` and a one-paragraph `reason`.
 - `outstanding_findings`: the Blocking findings that no issue covers, each with a
   short `title`, a `severity`, and as `fix_kind` its own `**Fix kind:**` value, or
