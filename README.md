@@ -181,7 +181,7 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 
 ```yaml
 - uses: actions/checkout@<sha> # v7
-- uses: WonderForgeLabs/ci-kit/lint@<sha> # v2.1.0
+- uses: WonderForgeLabs/ci-kit/lint@<sha> # v2.2.0
   with:
     linters: actionlint shellcheck yamllint # default: these, markdownlint and hadolint
     paths: |
@@ -217,7 +217,7 @@ after an update of a wrapped action, run it on that pull request.
 - A released tag never changes. To change behavior, release a new version.
 - A new major version when a repo has to change something to update. A mistake in a
   file that the kit used to ignore, and now refuses, is a fix and not a new major
-  version: 2.1.0 refuses a pattern that ends in `/`, which never matched, and a `docs`
+  version: 2.2.0 refuses a pattern that ends in `/`, which never matched, and a `docs`
   filter with only `!` patterns, which hid every other change.
 - Pin a commit SHA, with the version in a comment.
 - Dependabot opens the update in each repo that uses the kit. It needs a

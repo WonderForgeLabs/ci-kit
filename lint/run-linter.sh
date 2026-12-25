@@ -46,7 +46,7 @@ case "$linter" in
     ;;
   yamllint)
     # --target, so that nothing else on the runner changes.
-    python3 -m pip install --quiet --disable-pip-version-check --no-deps --require-hashes \
+    python3 -I -m pip install --quiet --disable-pip-version-check --no-deps --require-hashes \
       --target "$bin/python" --upgrade -r "$here/requirements.txt" \
       || { echo "::error::Could not install yamllint. It needs python3 with pip"; exit 1; }
     export PYTHONPATH="$bin/python"
@@ -61,7 +61,7 @@ esac
 
 export PATH="$bin:$PATH"
 run=("$linter")
-# Not `python3 -m`: that looks for modules in the repo first.
+# Not `python3 -m`: without -I, that looks for modules in the repo first.
 [ "$linter" != yamllint ] || run=("$bin/python/bin/yamllint")
 echo "$linter ${args[*]} on $(tr -cd '\0' <"$files" | wc -c) files"
 xargs -0 -r "${run[@]}" "${args[@]}" <"$files"

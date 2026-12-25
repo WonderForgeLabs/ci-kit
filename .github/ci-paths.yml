@@ -1,4 +1,2 @@
 # ci-kit's own path filters, read by its CI through ./select-lanes.
 kit: ['**']
-# A prompt is what an action runs, not docs.
-docs: ['**.md', '!**/prompts/**']
