@@ -29,6 +29,7 @@ job names, and the required check names that rulesets pin, do not change.
 | `image` | Builds a container image and pushes it with its tags. |
 | `npm-publish` | Builds an npm package and publishes it. |
 | `nuget-publish` | Packs .NET projects and publishes the packages. |
+| `carry-status` | In a merge queue, publishes a pull request's statuses on the queue's commit. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
 Each script has a test file beside it. The tests run in this repo's CI.
@@ -174,8 +175,8 @@ your repo, replace its two local `uses:` lines with
   default branch, which does review it.
 - **A pull request from a fork** is refused unless you set `allow-forks`, because a
   run by hand has your secrets.
-- **With a merge queue**, publish the status for the queue's commit too, from the
-  pull request's own status. Do not use `skip-reason` there: it checks nothing.
+- **With a merge queue**, publish the status for the queue's commit too: run
+  `carry-status` on `merge_group`. Do not use `skip-reason` there: it checks nothing.
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.

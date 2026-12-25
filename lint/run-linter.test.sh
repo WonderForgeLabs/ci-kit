@@ -18,6 +18,15 @@ git init -q
   printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "$HOME"\n' > .github/workflows/good.yml
   printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo $HOME\n' > .github/workflows/bad.yml
 }
+cat > .github/workflows/app.yml <<'Y'
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        with: {client-id: "1", private-key: "2"}
+Y
 printf 'FROM alpine:3.22\nCMD ["true"]\n' > Dockerfile
 printf 'FROM alpine\nCMD ["true"]\n' > bad.Dockerfile
 printf 'on: {a: 1}\n' > good.yml
@@ -47,6 +56,8 @@ check "the repo's .shellcheckrc counts" 0 shellcheck 'd (x)/bad.sh'
 check 'actionlint, good' 0 actionlint .github/workflows/good.yml
 check 'actionlint runs shellcheck' 1 actionlint .github/workflows/bad.yml
 has actionlint SC2086
+
+check "actionlint, a newer action than it knows" 0 actionlint .github/workflows/app.yml
 
 check 'hadolint, good' 0 hadolint Dockerfile
 check 'hadolint, bad' 1 hadolint bad.Dockerfile

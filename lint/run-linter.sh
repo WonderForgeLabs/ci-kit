@@ -43,6 +43,10 @@ case "$linter" in
     download actionlint
     # actionlint runs the shellcheck that it finds on PATH on each `run:`.
     download shellcheck
+    # actionlint 1.7.12 has the inputs of an older v3 of this action, which knows no
+    # `client-id`. Remove this when tools.txt has a version that does.
+    args+=(-ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"')
+    args+=(-ignore 'input "client-id" is not defined in action "actions/create-github-app-token@v3"')
     ;;
   yamllint)
     # --target, so that nothing else on the runner changes.
