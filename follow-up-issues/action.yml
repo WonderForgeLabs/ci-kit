@@ -158,5 +158,6 @@ runs:
         ISSUE_LABEL: ${{ inputs.issue-label }}
         FAILED_LABEL: ${{ inputs.failed-label }}
         MARKER: ${{ steps.check.outputs.marker }}
+        PROMPT_OUTCOME: ${{ steps.prompt.outcome }}
         STEP_OUTCOME: ${{ steps.claude.outcome }}
       run: '"$GITHUB_ACTION_PATH/verify.sh"'
