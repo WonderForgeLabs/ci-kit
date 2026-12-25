@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Tests publish.sh with a fake `npm` that logs its calls and answers `npm view`.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+cat > "$tmp/bin/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "$*" >> "$LOG"
+case "$1" in
+  view) echo "$VIEW"; exit "$VIEW_STATUS" ;;
+  version) jq --arg v "${*: -1}" '.version = $v' package.json > p && mv p package.json ;;
+esac
+NPM
+chmod +x "$tmp/bin/npm"
+export PATH="$tmp/bin:$PATH" LOG="$tmp/log"
+fail=0
+# check NAME WANT_STATUS WANT_IN_LOG [VAR=value...]: '' for no publish at all.
+check() {
+  local name="$1" want="$2" text="$3" got=0
+  shift 3
+  rm -rf "$tmp/pkg"; mkdir "$tmp/pkg"; : > "$LOG"
+  echo '{"name":"@o/p","version":"1.0.0"}' > "$tmp/pkg/package.json"
+  touch "$tmp/pkg/package-lock.json"
+  (cd "$tmp/pkg" && env -u GITHUB_REF_TYPE -u GITHUB_REF_NAME REGISTRY=https://r VIEW='npm error code E404' VIEW_STATUS=1 "$@" "$here/publish.sh") > "$tmp/out" 2>&1 || got=$?
+  if [ "$got" != "$want" ] || { [ -n "$text" ] && ! grep -qxF -- "$text" "$LOG"; } || { [ -z "$text" ] && grep -q '^publish' "$LOG"; }; then
+    echo "FAIL: $name: exit $got, want $want with '$text'"; cat "$LOG" "$tmp/out"; fail=1
+  fi
+}
+check 'a new version is published' 0 'publish --registry https://r'
+check 'with the version of package.json' 0 'view @o/p@1.0.0 version --registry https://r --json'
+check 'a tag sets the version' 0 'view @o/p@2.1.0 version --registry https://r --json' GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v2.1.0
+check 'a branch does not' 0 'view @o/p@1.0.0 version --registry https://r --json' GITHUB_REF_TYPE=branch GITHUB_REF_NAME=v9
+check 'the input comes first' 0 'view @o/p@3.0.0 version --registry https://r --json' VERSION=3.0.0 GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v2.1.0
+check 'a version that is there is left alone' 0 '' VIEW='"1.0.0"' VIEW_STATUS=0
+check 'a registry that cannot be read fails' 1 '' VIEW='npm error code E401' VIEW_STATUS=1
+check 'args' 0 'publish --registry https://r --tag next --dry-run' PUBLISH_ARGS=$'--tag next\n--dry-run'
+check 'args for the install' 0 'ci --ignore-scripts' INSTALL_ARGS=--ignore-scripts
+exit "$fail"

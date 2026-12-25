@@ -1,0 +1,137 @@
+name: ci-kit image
+description: Build a container image and push it with its tags.
+# Check out first. To push to ghcr.io, the job needs `packages: write`.
+inputs:
+  image:
+    description: The image, without a tag. A name with no registry goes to ghcr.io/<owner>.
+    required: true
+  push:
+    description: false to only build, for example on a pull request
+    default: 'true'
+  token:
+    description: Signs in to ghcr.io. For another registry, set username and password under `login` in config.
+    default: ${{ github.token }}
+  config:
+    description: |
+      YAML with the options for each step, by the wrapped action's own names:
+      `login` (docker/login-action), `buildx` (docker/setup-buildx-action),
+      `metadata` (docker/metadata-action) and `build` (docker/build-push-action).
+    default: ''
+outputs:
+  image:
+    description: The image's full name, without a tag
+    value: ${{ steps.config.outputs.image }}
+  tags:
+    description: Every tag, with the image's name, one a line
+    value: ${{ steps.metadata.outputs.tags }}
+  digest:
+    description: The digest of what was built
+    value: ${{ steps.build.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - name: Find the kit
+      id: kit
+      shell: bash
+      env:
+        PUSH: ${{ inputs.push }}
+      run: |
+        [ "$PUSH" = true ] || [ "$PUSH" = false ] || { echo "::error::push must be true or false, not '$PUSH'"; exit 1; }
+        echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Read the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.kit.outputs.path }}
+        IMAGE: ${{ inputs.image }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: await require(`${process.env.KIT}/setup.js`)({ core })
+    - name: Set up Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        # bind buildx
+        append: ${{ fromJSON(steps.config.outputs.buildx)['append'] }}
+        buildkitd-config: ${{ fromJSON(steps.config.outputs.buildx)['buildkitd-config'] }}
+        buildkitd-config-inline: ${{ fromJSON(steps.config.outputs.buildx)['buildkitd-config-inline'] }}
+        buildkitd-flags: ${{ fromJSON(steps.config.outputs.buildx)['buildkitd-flags'] }}
+        cache-binary: ${{ fromJSON(steps.config.outputs.buildx)['cache-binary'] }}
+        cleanup: ${{ fromJSON(steps.config.outputs.buildx)['cleanup'] }}
+        driver: ${{ fromJSON(steps.config.outputs.buildx)['driver'] }}
+        driver-opts: ${{ fromJSON(steps.config.outputs.buildx)['driver-opts'] }}
+        endpoint: ${{ fromJSON(steps.config.outputs.buildx)['endpoint'] }}
+        keep-state: ${{ fromJSON(steps.config.outputs.buildx)['keep-state'] }}
+        name: ${{ fromJSON(steps.config.outputs.buildx)['name'] }}
+        platforms: ${{ fromJSON(steps.config.outputs.buildx)['platforms'] }}
+        use: ${{ fromJSON(steps.config.outputs.buildx)['use'] }}
+        version: ${{ fromJSON(steps.config.outputs.buildx)['version'] }}
+        # end bind
+    - name: Sign in to the registry
+      if: inputs.push == 'true'
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        # bind login
+        ecr: ${{ fromJSON(steps.config.outputs.login)['ecr'] }}
+        logout: ${{ fromJSON(steps.config.outputs.login)['logout'] }}
+        registry: ${{ fromJSON(steps.config.outputs.login)['registry'] }}
+        registry-auth: ${{ fromJSON(steps.config.outputs.login)['registry-auth'] }}
+        scope: ${{ fromJSON(steps.config.outputs.login)['scope'] }}
+        username: ${{ fromJSON(steps.config.outputs.login)['username'] }}
+        # end bind
+        password: ${{ fromJSON(steps.config.outputs.login).password || (steps.config.outputs.ghcr == 'true' && inputs.token) || '' }}
+    - name: Choose the tags
+      id: metadata
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      with:
+        # bind metadata
+        annotations: ${{ fromJSON(steps.config.outputs.metadata)['annotations'] }}
+        bake-target: ${{ fromJSON(steps.config.outputs.metadata)['bake-target'] }}
+        context: ${{ fromJSON(steps.config.outputs.metadata)['context'] }}
+        flavor: ${{ fromJSON(steps.config.outputs.metadata)['flavor'] }}
+        github-token: ${{ fromJSON(steps.config.outputs.metadata)['github-token'] || github.token }}
+        labels: ${{ fromJSON(steps.config.outputs.metadata)['labels'] }}
+        sep-annotations: ${{ fromJSON(steps.config.outputs.metadata)['sep-annotations'] }}
+        tags: ${{ fromJSON(steps.config.outputs.metadata)['tags'] }}
+        # end bind
+        images: ${{ steps.config.outputs.image }}
+    - name: Build
+      id: build
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        # bind build
+        add-hosts: ${{ fromJSON(steps.config.outputs.build)['add-hosts'] }}
+        allow: ${{ fromJSON(steps.config.outputs.build)['allow'] }}
+        annotations: ${{ fromJSON(steps.config.outputs.build)['annotations'] }}
+        attests: ${{ fromJSON(steps.config.outputs.build)['attests'] }}
+        build-args: ${{ fromJSON(steps.config.outputs.build)['build-args'] }}
+        build-contexts: ${{ fromJSON(steps.config.outputs.build)['build-contexts'] }}
+        builder: ${{ fromJSON(steps.config.outputs.build)['builder'] }}
+        cache-from: ${{ fromJSON(steps.config.outputs.build)['cache-from'] }}
+        cache-to: ${{ fromJSON(steps.config.outputs.build)['cache-to'] }}
+        call: ${{ fromJSON(steps.config.outputs.build)['call'] }}
+        cgroup-parent: ${{ fromJSON(steps.config.outputs.build)['cgroup-parent'] }}
+        context: ${{ fromJSON(steps.config.outputs.build)['context'] }}
+        file: ${{ fromJSON(steps.config.outputs.build)['file'] }}
+        github-token: ${{ fromJSON(steps.config.outputs.build)['github-token'] || github.token }}
+        load: ${{ fromJSON(steps.config.outputs.build)['load'] }}
+        network: ${{ fromJSON(steps.config.outputs.build)['network'] }}
+        no-cache: ${{ fromJSON(steps.config.outputs.build)['no-cache'] }}
+        no-cache-filters: ${{ fromJSON(steps.config.outputs.build)['no-cache-filters'] }}
+        outputs: ${{ fromJSON(steps.config.outputs.build)['outputs'] }}
+        platforms: ${{ fromJSON(steps.config.outputs.build)['platforms'] }}
+        provenance: ${{ fromJSON(steps.config.outputs.build)['provenance'] }}
+        pull: ${{ fromJSON(steps.config.outputs.build)['pull'] }}
+        sbom: ${{ fromJSON(steps.config.outputs.build)['sbom'] }}
+        secret-envs: ${{ fromJSON(steps.config.outputs.build)['secret-envs'] }}
+        secret-files: ${{ fromJSON(steps.config.outputs.build)['secret-files'] }}
+        secrets: ${{ fromJSON(steps.config.outputs.build)['secrets'] }}
+        shm-size: ${{ fromJSON(steps.config.outputs.build)['shm-size'] }}
+        ssh: ${{ fromJSON(steps.config.outputs.build)['ssh'] }}
+        target: ${{ fromJSON(steps.config.outputs.build)['target'] }}
+        ulimit: ${{ fromJSON(steps.config.outputs.build)['ulimit'] }}
+        # end bind
+        push: ${{ inputs.push }}
+        tags: ${{ steps.metadata.outputs.tags }}
+        labels: |
+          ${{ steps.metadata.outputs.labels }}
+          ${{ fromJSON(steps.config.outputs.build).labels }}

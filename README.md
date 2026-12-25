@@ -26,6 +26,9 @@ job names, and the required check names that rulesets pin, do not change.
 | `claude-review` | Reviews a pull request with Claude and classifies the findings. |
 | `claude-review-gate` | Passes or fails the pull request on those findings, as a commit status. |
 | `lint` | Runs actionlint, shellcheck, yamllint, markdownlint and hadolint. |
+| `image` | Builds a container image and pushes it with its tags. |
+| `npm-publish` | Builds an npm package and publishes it. |
+| `nuget-publish` | Packs .NET projects and publishes the packages. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
 Each script has a test file beside it. The tests run in this repo's CI.
@@ -199,6 +202,34 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 - `config` takes `args`, the linter's own flags. `markdownlint` takes the options of
   [markdownlint-cli2-action](https://github.com/DavidAnson/markdownlint-cli2-action).
 - The runner needs Linux and, for yamllint, `python3` with `pip`.
+
+## Images and packages
+
+```yaml
+permissions:
+  contents: read
+  packages: write
+steps:
+  - uses: actions/checkout@<sha> # v7
+  - uses: WonderForgeLabs/ci-kit/image@<sha> # v2.1.0
+    with:
+      image: forge-api # ghcr.io/<owner>/forge-api
+      push: ${{ github.event_name != 'pull_request' }}
+      config: |
+        build:
+          file: src/api/Dockerfile
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+```
+
+- **`image`** tags with `sha-<short sha>`, with the version on a `v*` tag, and with
+  `latest` on a push to the default branch. Set `tags` under `metadata` for others. The
+  other steps are `login`, `buildx` and `build`, each with the options of its Docker
+  action. The build context is the checkout.
+- **`npm-publish`** takes a `directory`. **`nuget-publish`** takes `projects`, one a line.
+  Both take the version from a `v*` tag, or else from the package itself, publish to
+  GitHub Packages, and leave a version alone that is already there.
+- To build only what a change touches, put `select-lanes` in front.
 
 ## Wrapped actions
 
