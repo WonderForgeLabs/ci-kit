@@ -16,7 +16,7 @@ inputs:
     description: Taken off first, so that it can be put on again for another run. Empty leaves labels alone.
     default: ${{ github.event.label.name }}
   issue-label:
-    description: The label of the issues
+    description: The label of the issues. claude-review counts only `pr-feedback`.
     default: pr-feedback
   failed-label:
     description: Put on the pull request when its findings are not tracked, and taken off when they are
@@ -83,7 +83,7 @@ runs:
         PR_NUMBER: ${{ inputs.pr-number }}
         ISSUE_LABEL: ${{ inputs.issue-label }}
         MARKER: ${{ steps.check.outputs.marker }}
-        INSTRUCTIONS: ${{ inputs.instructions }}
+        INSTRUCTIONS: ${{ inputs.instructions || 'Nothing more to know.' }}
       run: |
         set -euo pipefail
         text=$("$GITHUB_ACTION_PATH/../claude-review/render-prompt.sh" "$GITHUB_ACTION_PATH/prompt.md")
@@ -113,7 +113,6 @@ runs:
         classify_inline_comments: ${{ fromJSON(steps.config.outputs.claude)['classify_inline_comments'] }}
         display_report: ${{ fromJSON(steps.config.outputs.claude)['display_report'] }}
         exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['exclude_comments_by_actor'] }}
-        github_token: ${{ fromJSON(steps.config.outputs.claude)['github_token'] }}
         include_comments_by_actor: ${{ fromJSON(steps.config.outputs.claude)['include_comments_by_actor'] }}
         include_fix_links: ${{ fromJSON(steps.config.outputs.claude)['include_fix_links'] }}
         label_trigger: ${{ fromJSON(steps.config.outputs.claude)['label_trigger'] }}

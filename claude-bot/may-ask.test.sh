@@ -29,6 +29,8 @@ check me none '*' '' false
 check me read '' 'you, Me' true
 check me read '' '*' true
 check me 500 '' '' failed
+check claude read claude '' false
+check 'claude[bot]' none '' '*' false
 check 'claude[bot]' none '' '' false
 check 'claude[bot]' none 'other, Claude[bot]' '' true
 check 'claude[bot]' none claude '' true

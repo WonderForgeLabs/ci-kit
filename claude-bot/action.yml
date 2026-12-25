@@ -34,11 +34,9 @@ runs:
       id: kit
       shell: bash
       env:
-        HAS_TOKEN: ${{ inputs.claude-code-oauth-token != '' }}
         HAS_APP: ${{ inputs.app-id != '' }}
         HAS_KEY: ${{ inputs.app-private-key != '' }}
       run: |
-        [ "$HAS_TOKEN" = true ] || { echo "::error::claude-bot: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"; exit 1; }
         [ "$HAS_APP" = "$HAS_KEY" ] || { echo "::error::claude-bot: app-id and app-private-key go together, and one of them is empty"; exit 1; }
         echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
     - name: Read the config
@@ -60,6 +58,13 @@ runs:
         ALLOWED_BOTS: ${{ fromJSON(steps.config.outputs.claude).allowed_bots }}
         ALLOWED_NON_WRITE_USERS: ${{ fromJSON(steps.config.outputs.claude).allowed_non_write_users }}
       run: '"$GITHUB_ACTION_PATH/may-ask.sh"'
+    # After that check: on a fork's pull request a stranger's comment has no secrets.
+    - name: Check the token
+      if: steps.ask.outputs.allowed == 'true' && inputs.claude-code-oauth-token == ''
+      shell: bash
+      run: |
+        echo "::error::claude-bot: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"
+        exit 1
 
     # With retries, because one HTTP 429 fails the run otherwise. When this fails its
     # output is empty and claude-code-action installs them.

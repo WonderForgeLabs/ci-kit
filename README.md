@@ -242,7 +242,8 @@ jobs:
 - **Tools that the bot needs**, such as an SDK, go in a step before it.
 - **A GitHub App of your own** lets the bot change workflow files, which the Claude app
   cannot. Without one, leave out both inputs.
-- **`instructions`** go to Claude as they are, except that a heading becomes bold.
+- **`instructions`** go to Claude as they are, except that a heading becomes bold and a
+  `\` goes in front of a `#` that starts any other line.
   Anything that a person working on the repo must know too belongs in its CLAUDE.md.
 
 ## Follow-up issues

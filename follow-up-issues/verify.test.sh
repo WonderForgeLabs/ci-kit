@@ -21,9 +21,10 @@ fail=0
 # A failure must put the label on, and a success must take it off.
 check() {
   local name="$1" want="$2" text="$3" got=0 on=0 off=1
-  jq -nc --arg b "$4" '[{body: "other #9"}, {body: null}] + (if $b == "" then [] else [{body: $b}] end)' > "$tmp/comments"
+  jq -nc --arg b "$4" '[{body: "other #9"}, {body: null}] + (if $b == "" then [] else [{body: $b}] end) | map(.user.login = "'"${AUTHOR:-claude[bot]}"'")' > "$tmp/comments"
   # Two pages, as --paginate prints them. 13 is a pull request.
-  echo '[{"number":9},{"number":13,"pull_request":{}}][{"number":12}]' > "$tmp/issues"
+  local own='"title":"[PR #5 feedback] x"'
+  echo "[{\"number\":9,$own},{\"number\":13,$own,\"pull_request\":{}},{\"number\":14,\"title\":\"[PR #55 feedback] x\"}][{\"number\":12,$own}]" > "$tmp/issues"
   if [ "$4" = DOWN ]; then rm "$tmp/comments"; fi
   shift 4
   : > "$tmp/calls"
@@ -36,8 +37,10 @@ check() {
 }
 check 'no summary' 1 'posted no summary' ''
 check "another run's summary" 1 'posted no summary' '[run-76-1]: # filed #12'
+AUTHOR=me check "a person's comment with the marker" 1 'posted no summary' "$marker filed #12"
 check 'links nothing' 1 'links no open issue' "$marker filed 3 issues"
 check 'an issue without the label' 1 'links no open issue' "$marker filed #8"
+check "another pull request's issue" 1 'links no open issue' "$marker filed #14"
 check 'a longer number' 1 'links no open issue' "$marker filed #120"
 check 'only a pull request' 1 'links no open issue' "$marker see #13"
 check "another repo's number" 1 'links no open issue' "$marker see o/other#12"

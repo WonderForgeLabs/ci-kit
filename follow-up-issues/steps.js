@@ -6,6 +6,7 @@ module.exports = {
     action: 'anthropics/claude-code-action',
     kit: {
       claude_code_oauth_token: 'use the input claude-code-oauth-token',
+      github_token: 'the kit counts only what the Claude app posts',
       prompt: 'the kit checks what this prompt asks for. Use the input instructions',
       track_progress: 'the kit has Claude post its own comment',
       use_sticky_comment: 'the kit has Claude post its own comment',

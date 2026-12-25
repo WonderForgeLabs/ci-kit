@@ -18,16 +18,18 @@ named() {
   return 1
 }
 bots="${ALLOWED_BOTS:-}" users="${ALLOWED_NON_WRITE_USERS:-}"
-if named "$bots" || named "$users" || [ "${users// /}" = '*' ]; then answer true "$ACTOR may ask: the config names them."; fi
-if [[ "$ACTOR" == *'[bot]' ]]; then
-  [ "${bots// /}" != '*' ] || answer true "$ACTOR may ask: every bot may."
+# A list for bots says nothing about a person of the same name, nor the other way round.
+bot() {
+  if [ "${bots// /}" = '*' ] || named "$bots"; then answer true "$ACTOR may ask: allowed_bots says so."; fi
   answer false "::notice::Not answered: allowed_bots does not name $ACTOR."
-fi
+}
+if [[ "$ACTOR" == *'[bot]' ]]; then bot; fi
+if [ "${users// /}" = '*' ] || named "$users"; then answer true "$ACTOR may ask: allowed_non_write_users says so."; fi
 
 # Some apps act under a name that is no account, such as Copilot: that is a 404.
 error=$(mktemp "${RUNNER_TEMP:-/tmp}/ci-kit-ask-XXXX")
 permission=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq .permission 2>"$error") || {
-  if grep -q 'HTTP 404' "$error"; then answer false "::notice::Not answered: $ACTOR has no write access."; fi
+  if grep -q 'HTTP 404' "$error"; then bot; fi
   echo "::error::Could not read what $ACTOR may do in $REPO: $(tr '\n' ' ' <"$error")"
   exit 1
 }
