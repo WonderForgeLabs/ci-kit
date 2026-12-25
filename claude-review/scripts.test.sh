@@ -74,6 +74,15 @@ has 'names a denied tool' '| permission denied: Bash' "$out"
 check 'text from the run is never a workflow command' 0 "$(grep -c '^::error::x' <<<"$out")"
 out=$(explain "$clean" failure)
 has 'a clean run whose step failed still has a reason' 'reason=Claude finished cleanly' "$out"
+limited() { jq -nc --arg r "$1" --argjson e "$2" '[{type: "result", subtype: "success", is_error: $e, num_turns: 1, total_cost_usd: 0, result: $r}]'; }
+hit="You've hit your 5-hour limit · resets 8:20pm (UTC)"
+has 'names a usage limit in the error' "::error::Code review did not complete: $hit" "$(explain "$(limited "$hit" true)" failure)"
+curly=$'You\xe2\x80\x99ve hit your weekly limit'
+has 'names a limit without a time' "complete: $curly" "$(explain "$(limited "$curly" true)" failure)"
+for text in "$hit
+::warning::x" "I read: $hit" "$hit and more"; do
+  has 'other text stays out of the error' '::error::Code review did not complete. See' "$(explain "$(limited "$text" true)" failure)"
+done
 has 'an empty log is not an error' 'rc=0' "$(explain '' failure)"
 has 'a log that is not JSON is not an error' 'rc=0' "$(explain 'x' failure)"
 
