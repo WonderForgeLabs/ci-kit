@@ -18,9 +18,11 @@ on:
         default: false
 
 concurrency:
-  # An edited title or a label must not cancel the review that is running.
+  # An edited title or a label must not cancel the review that is running. Of two hold
+  # labels in a row, the newer run counts: each reads the labels again.
   group: >-
     claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{
+    contains(fromJSON('["do not merge", "do-not-merge"]'), github.event.label.name) && '-hold' ||
     (github.event.label || github.event.action == 'edited' && !github.event.changes.base)
     && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
@@ -106,3 +108,7 @@ jobs:
           pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
           head-sha: ${{ needs.review.outputs.head-sha || github.event.pull_request.head.sha }}
           ci-check: CI Gate
+          # The same labels as in `concurrency` and in the review job's `if`.
+          hold-labels: |
+            do not merge
+            do-not-merge

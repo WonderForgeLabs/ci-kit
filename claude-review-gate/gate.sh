@@ -15,6 +15,10 @@ api() { GH_TOKEN="$GITHUB_API_TOKEN" gh "$@"; }
 write() { GH_TOKEN="$COMMENT_TOKEN" gh "$@"; }
 field() { jq -r "$1" <<<"$RESULT" 2>/dev/null || true; }
 
+# The commit status's description. The last one written counts.
+status_text() { echo "text=$(printf '%s' "$1" | tr -s '\r\n' '  ')" >> "${GITHUB_OUTPUT:-/dev/null}"; }
+status_text 'Blocking review findings are open, or the review did not finish.'
+
 sticky_id() {
   api api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" 2>/dev/null \
     | jq -rs --arg m "$marker" 'add // [] | [.[] | select(.user.type == "Bot" and (.body // "" | startswith($m)))] | last | .id // empty' 2>/dev/null || true
@@ -76,13 +80,14 @@ if [ -n "${HOLD_LABELS:-}" ]; then
   fi
   held=$(grep -m 1 -ixFf <(grep . <<<"$HOLD_LABELS") <<<"$labels" || true)
   if [ -n "$held" ]; then
-    echo "text=On hold: the label '$held' is on this pull request." >> "${GITHUB_OUTPUT:-/dev/null}"
+    status_text "On hold: the label '$held' is on this pull request."
     fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
   fi
 fi
 
 if [ -n "${SKIP_REASON:-}" ]; then
   echo "Not graded: $SKIP_REASON"
+  status_text "$SKIP_REASON"
   exit 0
 fi
 
@@ -95,7 +100,7 @@ fi
 
 if [ "$(field .nothing_to_review)" = true ]; then
   text='No changed file is in the paths that this repo reviews.'
-  echo "text=$text" >> "${GITHUB_OUTPUT:-/dev/null}"
+  status_text "$text"
   pass "$text"
 fi
 
@@ -196,6 +201,7 @@ if [ -n "${FOLLOW_UP_LABEL:-}" ] && [ "$merged" = true ] && [ $((open + docs + m
 fi
 
 if [ "$verdict" = pass ]; then
+  status_text 'Blocking review findings are settled.'
   pass "Every Blocking review finding is fixed here or tracked in a \`pr-feedback\` issue.$note"
 fi
 
