@@ -27,6 +27,14 @@ inputs:
       When set, publish success with this text and grade nothing. Use it only for
       pull requests that the repo decided not to review, such as Dependabot's.
     default: ''
+  hold-labels:
+    description: |
+      Labels, one a line, that fail the gate while one of them is on the pull
+      request, whatever the review found. Empty turns this off. For the label to
+      count at once, run the workflow on `labeled` and `unlabeled` too.
+    default: |
+      do not merge
+      do-not-merge
   github-token:
     description: Publishes the status, reads the pull request and starts `fix-workflow`
     default: ${{ github.token }}
@@ -66,6 +74,7 @@ runs:
         PR_NUMBER: ${{ inputs.pr-number }}
         HEAD_SHA: ${{ inputs.head-sha }}
         SKIP_REASON: ${{ inputs.skip-reason }}
+        HOLD_LABELS: ${{ inputs.hold-labels }}
         GITHUB_API_TOKEN: ${{ inputs.github-token }}
         COMMENT_TOKEN: ${{ inputs.comment-token || inputs.github-token }}
         CI_CHECK: ${{ inputs.ci-check }}
@@ -87,17 +96,18 @@ runs:
         HEAD_SHA: ${{ inputs.head-sha }}
         CONTEXT: ${{ inputs.status-context }}
         PASSED: ${{ steps.gate.outputs.passed }}
-        TEXT: ${{ inputs.skip-reason || steps.gate.outputs.text || 'Blocking review findings are settled.' }}
+        TEXT: ${{ steps.gate.outputs.text }}
+        SKIP_REASON: ${{ inputs.skip-reason }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         set -euo pipefail
         # Anything but a clean pass is a failure, never a missing status.
         if [ "$PASSED" = true ]; then
           state=success
-          text="$TEXT"
+          text="${SKIP_REASON:-${TEXT:-Blocking review findings are settled.}}"
         else
           state=failure
-          text="Blocking review findings are open, or the review did not finish."
+          text="${TEXT:-Blocking review findings are open, or the review did not finish.}"
         fi
         echo "$CONTEXT=$state on $HEAD_SHA"
         if ! gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" \

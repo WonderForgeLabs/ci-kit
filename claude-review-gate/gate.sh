@@ -4,7 +4,7 @@
 #
 # Environment: RESULT (JSON), REPO, PR_NUMBER, HEAD_SHA, SKIP_REASON,
 # GITHUB_API_TOKEN, COMMENT_TOKEN, GITHUB_WORKFLOW_REF, and the optional
-# CI_CHECK, FIX_WORKFLOW with DEFAULT_BRANCH, DECISION_LABEL, FOLLOW_UP_LABEL.
+# HOLD_LABELS (one a line), CI_CHECK, FIX_WORKFLOW with DEFAULT_BRANCH, DECISION_LABEL, FOLLOW_UP_LABEL.
 #
 # A comment, label or dispatch that fails is a warning. None changes the decision.
 set -uo pipefail
@@ -68,6 +68,18 @@ pass() { # $1 Markdown
   fi
   exit 0
 }
+
+# A person's hold comes before everything else, a reason to skip included.
+if [ -n "${HOLD_LABELS:-}" ]; then
+  if ! labels=$(api api "repos/$REPO/pulls/$PR_NUMBER" --jq '.labels[].name'); then
+    fail "This pull request's labels could not be read, so it could be on hold."
+  fi
+  held=$(grep -m 1 -ixFf <(grep . <<<"$HOLD_LABELS") <<<"$labels" || true)
+  if [ -n "$held" ]; then
+    echo "text=On hold: the label '$held' is on this pull request." >> "${GITHUB_OUTPUT:-/dev/null}"
+    fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
+  fi
+fi
 
 if [ -n "${SKIP_REASON:-}" ]; then
   echo "Not graded: $SKIP_REASON"
