@@ -1,0 +1,223 @@
+name: ci-kit claude-review
+description: Review a pull request with Claude, then classify the findings for claude-review-gate.
+# Runs in your own job, so it works on any runner. Check out the pull request's
+# head with `fetch-depth: 0` first: a very large diff is read with git.
+#
+# The job needs `contents: read`, `pull-requests: write`, `issues: write`,
+# `id-token: write` and `actions: read`. Pass `result` to claude-review-gate in
+# a second job: claude-code-action changes this job's token, and a later step
+# that writes with it can get a 403.
+#
+# This action never fails the job because of a finding. The gate decides.
+inputs:
+  claude-code-oauth-token:
+    description: The Claude Code OAuth token
+    required: true
+  pr-number:
+    description: The pull request to review
+    required: true
+  head-sha:
+    description: |
+      The full SHA of the pull request's head, which is also what is checked out.
+      Not github.sha on a pull_request event: that is a merge commit.
+    required: true
+  gate-only:
+    description: true to classify the review that is already posted for head-sha, without a new review
+    default: 'false'
+  about:
+    description: What the repo is, and what the reviewer must read first
+    default: Read the root CLAUDE.md and README.md, where they exist, first.
+  focus:
+    description: Numbered areas to focus on for this repo, in Markdown
+    default: Correctness, security, data loss, and the rules in the repo's CLAUDE.md files.
+  model:
+    description: The model that reviews
+    default: opus
+  gate-model:
+    description: The model that classifies the findings
+    default: sonnet
+  allowed-tools:
+    description: |
+      The reviewer's tools. Editing files and changing the branch stay denied.
+      It needs Bash(gh:*) to post its review.
+    default: Read,Glob,Grep,LS,Bash(git:*),Bash(gh:*),Bash(shellcheck:*),Bash(jq:*),Bash(yq:*)
+  allowed-bots:
+    description: Bots whose pull requests are reviewed, comma-separated, or * for all
+    default: '*'
+outputs:
+  result:
+    description: A JSON object for claude-review-gate's `result` input
+    value: ${{ steps.result.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - name: Check the inputs
+      shell: bash
+      env:
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        GATE_ONLY: ${{ inputs.gate-only }}
+        HAS_TOKEN: ${{ inputs.claude-code-oauth-token != '' }}
+      run: |
+        set -euo pipefail
+        fail() { echo "::error::claude-review: $1"; exit 1; }
+        [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || fail "pr-number must be a number, got '$PR_NUMBER'"
+        [[ "$HEAD_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || fail "head-sha must be a full commit SHA, got '$HEAD_SHA'"
+        [[ "$GATE_ONLY" =~ ^(true|false)$ ]] || fail "gate-only must be true or false, got '$GATE_ONLY'"
+        [ "$HAS_TOKEN" = true ] || fail "claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"
+        head=$(git rev-parse HEAD) || fail "check out the pull request's head first"
+        [ "$head" = "$HEAD_SHA" ] || fail "the checkout is at $head, not at head-sha $HEAD_SHA"
+
+    # Installed once here, with retries, for every claude-code-action step below.
+    # Left to itself, each step downloads both, and one HTTP 429 or 504 fails the
+    # review. When this fails its output is empty and the action installs them.
+    - name: Install Claude Code
+      id: claude_install
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/install-tool.sh" claude'
+    - name: Install Bun
+      id: bun_install
+      continue-on-error: true
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/install-tool.sh" bun'
+
+    - name: Write the prompts
+      id: prompts
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        ABOUT: ${{ inputs.about }}
+        FOCUS: ${{ inputs.focus }}
+      run: |
+        set -euo pipefail
+        for name in review resume gate; do
+          text=$("$GITHUB_ACTION_PATH/render-prompt.sh" "$GITHUB_ACTION_PATH/prompts/$name.md")
+          end="CI_KIT_$(openssl rand -hex 16)"
+          printf '%s<<%s\n%s\n%s\n' "$name" "$end" "$text" "$end" >> "$GITHUB_OUTPUT"
+        done
+
+    - name: Review
+      id: review
+      if: inputs.gate-only != 'true'
+      continue-on-error: true
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
+        path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
+        allowed_bots: ${{ inputs.allowed-bots }}
+        claude_args: |
+          --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+        additional_permissions: |
+          actions: read
+        # A deny rule beats --allowedTools, so the reviewer can never change the
+        # branch, whatever tools a repo allows.
+        settings: |
+          {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
+        prompt: ${{ steps.prompts.outputs.review }}
+
+    # Must follow its claude-code-action step at once: the next one overwrites
+    # the execution log that this reads.
+    - name: Explain a failed review
+      id: review_error
+      if: ${{ !cancelled() && inputs.gate-only != 'true' }}
+      shell: bash
+      env:
+        STEP_OUTCOME: ${{ steps.review.outcome }}
+      run: '"$GITHUB_ACTION_PATH/explain-run.sh" "Code review"'
+
+    # A review can end cleanly and post nothing. Its findings were paid for, so
+    # resume the same session once and have it post them.
+    - name: Check that the review posted its summary
+      id: posted
+      if: ${{ !cancelled() && steps.review.outcome == 'success' && steps.review.outputs.session_id != '' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+      run: |
+        set -uo pipefail
+        status=0
+        "$GITHUB_ACTION_PATH/find-summary.sh" > /dev/null || status=$?
+        # 1 means there is none. Any other failure is unknown, which the gate settles.
+        case "$status" in
+          0) echo "found=true" ;;
+          1) echo "found=false"; echo "::warning::The review posted no summary for $HEAD_SHA. Resuming it to post one." >&2 ;;
+          *) echo "found=unknown" ;;
+        esac >> "$GITHUB_OUTPUT"
+    - name: Resume the review to post its summary
+      id: resume
+      if: ${{ !cancelled() && steps.posted.outputs.found == 'false' }}
+      continue-on-error: true
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
+        path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
+        allowed_bots: ${{ inputs.allowed-bots }}
+        claude_args: |
+          --resume ${{ steps.review.outputs.session_id }} --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+        additional_permissions: |
+          actions: read
+        settings: |
+          {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
+        prompt: ${{ steps.prompts.outputs.resume }}
+
+    - name: Classify the findings
+      id: gate
+      # A skipped review (no execution log) leaves nothing to classify.
+      if: ${{ !cancelled() && steps.prompts.outputs.gate != '' && (inputs.gate-only == 'true' || steps.review.outputs.execution_file != '') }}
+      continue-on-error: true
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      with:
+        claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
+        path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
+        path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
+        allowed_bots: ${{ inputs.allowed-bots }}
+        claude_args: |
+          --allowedTools "Read,Glob,Grep,LS,Bash(gh:*),Bash(jq:*)" --model "${{ inputs.gate-model }}"
+          --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outstanding_findings":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"severity":{"type":"string"},"fix_kind":{"type":"string","enum":["mechanical","decision"]}},"required":["title","fix_kind"]}},"addressed_count":{"type":"integer"},"docs_count":{"type":"integer"},"non_blocking_count":{"type":"integer"},"reason":{"type":"string"}},"required":["verdict","reason","docs_count"]}'
+        prompt: ${{ steps.prompts.outputs.gate }}
+    - name: Explain a failed classification
+      id: gate_error
+      if: ${{ !cancelled() && steps.gate.outcome != 'skipped' }}
+      shell: bash
+      env:
+        STEP_OUTCOME: ${{ steps.gate.outcome }}
+      run: '"$GITHUB_ACTION_PATH/explain-run.sh" "Merge-gate classification"'
+
+    - name: Collect the result
+      id: result
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        HEAD_SHA: ${{ inputs.head-sha }}
+        GATE_ONLY: ${{ inputs.gate-only }}
+        REVIEW_OUTCOME: ${{ steps.review.outcome }}
+        REVIEW_LOG: ${{ steps.review.outputs.execution_file }}
+        REVIEW_ERROR: ${{ steps.review_error.outputs.reason }}
+        GATE_OUTCOME: ${{ steps.gate.outcome }}
+        GATE_ERROR: ${{ steps.gate_error.outputs.reason }}
+        VERDICT: ${{ steps.gate.outputs.structured_output }}
+      run: |
+        set -euo pipefail
+        # A verdict that is not JSON becomes null, and the gate fails on that.
+        jq -e . >/dev/null 2>&1 <<<"$VERDICT" || VERDICT=null
+        result=$(jq -cn --argjson verdict "$VERDICT" '{
+          head_sha: env.HEAD_SHA,
+          gate_only: (env.GATE_ONLY == "true"),
+          review_outcome: env.REVIEW_OUTCOME,
+          review_ran: (env.REVIEW_LOG != ""),
+          review_error: env.REVIEW_ERROR,
+          gate_outcome: env.GATE_OUTCOME,
+          gate_error: env.GATE_ERROR,
+          verdict: $verdict
+        }')
+        end="CI_KIT_$(openssl rand -hex 16)"
+        printf 'result<<%s\n%s\n%s\n' "$end" "$result" "$end" >> "$GITHUB_OUTPUT"
