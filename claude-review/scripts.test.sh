@@ -29,6 +29,7 @@ for p in review resume gate; do
   out=$(REPO=o/r PR_NUMBER=5 HEAD_SHA=abc SUMMARY_ID=77 PATHS=all ABOUT=about FOCUS=focus KIT=/kit KIT_VERSION=1.2.3 "$render" "$here/prompts/$p.md"); rc=$?
   check "the $p prompt renders" 0 "$rc"
   lacks "the $p prompt has no hole" '{{' "$out"
+  if [ "$p" = review ]; then has 'the review prompt names the kit' 'is in `/kit`' "$out"; has 'and its version' 'v1.2.3' "$out"; fi
   has "the $p prompt has the marker" '<!-- claude-review-sha: abc -->' "$out"
 done
 out=$(REPO=o/r PR_NUMBER=5 ISSUE_LABEL=pr-feedback MARKER='[follow-up-issues-run-1-1]: #' INSTRUCTIONS=about \

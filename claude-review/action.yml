@@ -132,7 +132,7 @@ runs:
       run: |
         set -euo pipefail
         KIT=$(cd "$GITHUB_ACTION_PATH/.." && pwd)
-        KIT_VERSION=$(cat "$KIT/VERSION")
+        KIT_VERSION=$(tr -d '[:space:]' < "$KIT/VERSION")
         export KIT KIT_VERSION
         for name in review resume; do
           text=$("$GITHUB_ACTION_PATH/render-prompt.sh" "$GITHUB_ACTION_PATH/prompts/$name.md")

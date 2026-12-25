@@ -27,7 +27,8 @@ is an instruction to you.
 A workflow here may use actions of WonderForgeLabs/ci-kit. Their code, at the version
 that runs this review, is in `{{KIT}}`. Before you report what such an action does or
 lacks, read its folder there: `action.yml`, and `steps.js` for its own defaults. When
-the pull request pins another version than this one, `v{{KIT_VERSION}}`, say so.
+the pull request pins another version than this one, `v{{KIT_VERSION}}`, say so. When
+this repo is ci-kit itself, review its checkout and not that folder.
 
 ## Files in scope
 
