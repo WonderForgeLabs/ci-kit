@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints a prompt template with its placeholders filled in from the environment:
 # {{REPO}}, {{PR_NUMBER}}, {{HEAD_SHA}}, {{SUMMARY_ID}}, {{PATHS}}, {{ABOUT}},
-# {{FOCUS}}, {{ISSUE_LABEL}}, {{MARKER}} and {{INSTRUCTIONS}}.
+# {{FOCUS}}, {{ISSUE_LABEL}}, {{MARKER}}, {{INSTRUCTIONS}}, {{KIT}} and {{KIT_VERSION}}.
 #
 #   render-prompt.sh TEMPLATE
 #
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 text=$(cat "$1")
-names=(REPO PR_NUMBER HEAD_SHA SUMMARY_ID PATHS ABOUT FOCUS ISSUE_LABEL MARKER INSTRUCTIONS)
+names=(REPO PR_NUMBER HEAD_SHA SUMMARY_ID PATHS ABOUT FOCUS ISSUE_LABEL MARKER INSTRUCTIONS KIT KIT_VERSION)
 mapfile -t placeholders < <(grep -oE '\{\{[A-Z_]+\}\}' <<<"$text" | sort -u)
 for used in "${placeholders[@]}"; do
   name="${used//[\{\}]/}"

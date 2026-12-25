@@ -26,7 +26,7 @@ ABOUT=x "$render" "$tmp/t.md" >/dev/null 2>&1; check 'an empty value fails' 1 $?
 echo '{{NOPE}}' > "$tmp/u.md"
 NOPE=x "$render" "$tmp/u.md" >/dev/null 2>&1; check 'an unknown placeholder fails' 1 $?
 for p in review resume gate; do
-  out=$(REPO=o/r PR_NUMBER=5 HEAD_SHA=abc SUMMARY_ID=77 PATHS=all ABOUT=about FOCUS=focus "$render" "$here/prompts/$p.md"); rc=$?
+  out=$(REPO=o/r PR_NUMBER=5 HEAD_SHA=abc SUMMARY_ID=77 PATHS=all ABOUT=about FOCUS=focus KIT=/kit KIT_VERSION=1.2.3 "$render" "$here/prompts/$p.md"); rc=$?
   check "the $p prompt renders" 0 "$rc"
   lacks "the $p prompt has no hole" '{{' "$out"
   has "the $p prompt has the marker" '<!-- claude-review-sha: abc -->' "$out"
