@@ -77,7 +77,8 @@ has 'a clean run whose step failed still has a reason' 'reason=Claude finished c
 limited() { jq -nc --arg r "$1" --argjson e "$2" '[{type: "result", subtype: "success", is_error: $e, num_turns: 1, total_cost_usd: 0, result: $r}]'; }
 hit="You've hit your 5-hour limit · resets 8:20pm (UTC)"
 has 'names a usage limit in the error' "::error::Code review did not complete: $hit" "$(explain "$(limited "$hit" true)" failure)"
-has 'names a limit without a time' "complete: You’ve hit your weekly limit" "$(explain "$(limited 'You’ve hit your weekly limit' true)" failure)"
+curly=$'You\u2019ve hit your weekly limit'
+has 'names a limit without a time' "complete: $curly" "$(explain "$(limited "$curly" true)" failure)"
 for text in "$hit
 ::warning::x" "I read: $hit" "$hit and more"; do
   has 'other text stays out of the error' '::error::Code review did not complete. See' "$(explain "$(limited "$text" true)" failure)"
