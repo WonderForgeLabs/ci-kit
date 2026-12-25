@@ -47,6 +47,7 @@ check "another repo's number" 1 'links no open issue' "$marker see o/other#12"
 check "a repo's name is no pattern" 1 'links no open issue' "$marker see o/rrx#12"
 check "another repo's URL" 1 'links no open issue' "$marker https://github.com/o/other/issues/12"
 check 'comments that cannot be read' 1 'Could not read' DOWN
+check 'no prompt' 1 'did not start' "$marker filed #12" PROMPT_OUTCOME=skipped STEP_OUTCOME=skipped
 check 'Claude did not finish' 1 'did not finish' "$marker filed #12" STEP_OUTCOME=cancelled
 check 'a number, on page two' 0 'tracked in: 12' "$marker filed #12"
 check 'a URL' 0 'tracked in: 9' "$marker [x](https://github.com/o/r.x/issues/9)"
