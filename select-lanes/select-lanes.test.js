@@ -36,7 +36,7 @@ test('lanes and docs', () => {
 })
 
 test('a mistake fails', () => {
-  for (const text of ['', 'web: web/**', 'web: []', 'docs: [a]', '_x: [a]', 'web: [a]\nweb: [b]', 'web: [*nope]', "web: ['re:(']", '1x: [a]']) {
+  for (const text of ['', 'web: web/**', 'web: []', 'docs: [a]', "web: [a]\ndocs: ['!b']", '_x: [a]', 'web: [a]\nweb: [b]', 'web: [*nope]', "web: ['re:(']", '1x: [a]']) {
     assert.throws(() => select(text, F, ['a']), undefined, JSON.stringify(text))
   }
 })

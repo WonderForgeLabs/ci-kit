@@ -13,6 +13,7 @@ function select(text, file, changed) {
   if (path.isAbsolute(file)) throw new Error(`file must be a path in the repo, not ${file}`)
   const filters = readFilters(text, file)
   const docs = filters.get('docs')
+  if (docs?.onlyExcludes) throw new Error(`${file}: docs has only "!" patterns, so it would match every path`)
   const names = [...filters.keys()].filter((n) => n !== 'docs' && !n.startsWith('_'))
   if (!names.length) throw new Error(`${file} names no lane`)
   // The filters decide what runs, so a change to them runs everything.
