@@ -8,6 +8,7 @@ mkdir "$tmp/bin"
 cat > "$tmp/bin/npm" <<'NPM'
 #!/usr/bin/env bash
 echo "$*" >> "$LOG"
+echo "$1 token=${NODE_AUTH_TOKEN:-} job=${JOB_TOKEN:-}" >> "$LOG"
 case "$1" in
   view) echo "$VIEW"; echo "${VIEW_ERR:-}" >&2; exit "$VIEW_STATUS" ;;
   version) jq --arg v "${*: -1}" '.version = $v' package.json > p && mv p package.json ;;
@@ -40,6 +41,10 @@ check 'an answer for another version is no match' 0 'publish --registry https://
 check 'a tag that is no version' 0 'view @o/p@1.0.0 version --registry https://r --json' GITHUB_REF_TYPE=tag GITHUB_REF_NAME=docs-2026
 check 'a prerelease gets a tag' 0 'publish --registry https://r --tag next' VERSION=2.0.0-rc.1
 check 'and keeps its own' 0 'publish --registry https://r --tag beta' VERSION=2.0.0-rc.1 PUBLISH_ARGS='--tag beta'
+check 'its token goes to the registry' 0 'publish token=t job=' TOKEN=t JOB_TOKEN=j
+check "the job's token does not go to another registry" 0 'publish token= job=' JOB_TOKEN=j
+check 'nor to one that only looks like it' 0 'publish token= job=' JOB_TOKEN=j REGISTRY=https://npm.pkg.github.com.evil.example
+check "the job's token goes to GitHub Packages" 0 'publish token=j job=' JOB_TOKEN=j REGISTRY=https://npm.pkg.github.com
 check 'args' 0 'publish --registry https://r --tag next --dry-run' PUBLISH_ARGS=$'--tag next\n--dry-run'
 check 'args for the install' 0 'ci --ignore-scripts' INSTALL_ARGS=--ignore-scripts
 exit "$fail"

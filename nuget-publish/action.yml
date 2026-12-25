@@ -12,8 +12,8 @@ inputs:
     description: The NuGet source to push to. Empty is GitHub Packages of this repo's owner.
     default: ''
   token:
-    description: The API key of the source
-    default: ${{ github.token }}
+    description: The API key of the source. Empty is the job's own token, for GitHub Packages only.
+    default: ''
   config:
     description: |
       YAML with the options for each step: `dotnet` (actions/setup-dotnet, by its own
@@ -58,8 +58,9 @@ runs:
       env:
         PROJECTS: ${{ inputs.projects }}
         VERSION: ${{ inputs.version }}
-        SOURCE: ${{ inputs.source || format('https://nuget.pkg.github.com/{0}/index.json', github.repository_owner) }}
-        API_KEY: ${{ inputs.token }}
+        SOURCE: ${{ inputs.source }}
+        TOKEN: ${{ inputs.token }}
+        JOB_TOKEN: ${{ github.token }}
         PACK_ARGS: ${{ fromJSON(steps.config.outputs.pack).args }}
         PUSH_ARGS: ${{ fromJSON(steps.config.outputs.push).args }}
       run: '"$GITHUB_ACTION_PATH/publish.sh"'

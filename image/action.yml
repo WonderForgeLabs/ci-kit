@@ -67,7 +67,8 @@ runs:
         version: ${{ fromJSON(steps.config.outputs.buildx)['version'] }}
         # end bind
     - name: Sign in to the registry
-      if: inputs.push == 'true'
+      # Also without a push: the base image can be private.
+      if: inputs.push == 'true' || steps.config.outputs.ghcr == 'true' || fromJSON(steps.config.outputs.login).password != ''
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         # bind login

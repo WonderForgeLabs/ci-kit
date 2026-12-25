@@ -3,8 +3,13 @@
 # already has is left alone, so a run can be repeated.
 #
 # VERSION, or a tag such as v1.2.3, sets the version. With neither, package.json has it.
-# REGISTRY, NODE_AUTH_TOKEN, INSTALL_ARGS and PUBLISH_ARGS come from the action.
+# REGISTRY, TOKEN, JOB_TOKEN, INSTALL_ARGS and PUBLISH_ARGS come from the action.
 set -euo pipefail
+
+# The job's own token goes to GitHub's registry and to no other.
+if [ -z "${TOKEN:-}" ] && [ "${REGISTRY%/}" = https://npm.pkg.github.com ]; then TOKEN="${JOB_TOKEN:-}"; fi
+export NODE_AUTH_TOKEN="${TOKEN:-}"
+unset TOKEN JOB_TOKEN
 
 version="${VERSION:-}"
 if [ -z "$version" ] && [ "${GITHUB_REF_TYPE:-}" = tag ] && [[ "${GITHUB_REF_NAME:-}" == v[0-9]* ]]; then version="${GITHUB_REF_NAME#v}"; fi
