@@ -15,7 +15,7 @@ const write = (files) => {
   }
   git('add', '-A'); git('commit', '-qm', 'x')
 }
-const at = (PATHS, CONFIG = '') => setup({ PATHS, CONFIG, BASE: 'main', GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/review.yml@refs/pull/5/merge' }, dir)
+const at = (PATHS, CONFIG = '') => setup({ PATHS, CONFIG, BASE: 'main' }, dir)
 
 git('init', '-q', '-b', 'main')
 write({ '.github/ci-paths.yml': 'web: [web/**]\napi: [api/**]\n', 'web/old': '1' })
@@ -48,10 +48,18 @@ test('nothing in scope', () => {
   assert.equal(at('docs/**\nREADME.md').nothing, true)
   assert.equal(at('other/**').nothing, false)
 })
-test('an edit of the review workflow alone is reviewed', () => {
+test('what can set paths is always reviewed', () => {
+  for (const f of ['.github/workflows/called.yml', '.github/actions/review/run.sh', 'ci/review/action.yml', 'action.yaml']) {
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    write({ [f]: 'paths: none/**' })
+    assert.equal(at('none/**').nothing, false, f)
+  }
+})
+test('many files are not listed one by one', () => {
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  write({ '.github/workflows/review.yml': 'paths: none/**' })
-  assert.equal(at('none/**').nothing, false)
+  write(Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`many/${i}`, 'x'])))
+  write({ 'one': 'x' })
+  assert.match(at('many/**').paths, /^201 of the 202 changed files are in scope: everything under \.github.*\n\nmany\/\*\*\n/)
 })
 test('config reaches each step alone', () => {
   const r = at('', 'review:\n  show_full_output: true\n')
