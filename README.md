@@ -108,8 +108,12 @@ lane.
 - `VERSION` holds the version. A merge to `main` that changes it creates the
   tag `vX.Y.Z` and moves `vX` to the same commit.
 - A released tag never changes. To change behavior, release a new version.
-- Pin a commit SHA, with the version in a comment. Dependabot and Renovate
-  update SHA pins for `github-actions`.
+- Pin a commit SHA, with the version in a comment.
+- Dependabot opens the update in each repo that uses the kit. It needs a
+  `github-actions` entry in that repo's `.github/dependabot.yml`. Dependabot
+  updates the SHA and the version comment together.
+- Config files that belong to an action, such as default rules, live inside the
+  action. A version bump brings them too, so no repo copies them.
 
 ## Using the kit from another org
 

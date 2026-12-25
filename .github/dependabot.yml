@@ -1,0 +1,15 @@
+# Keeps the actions that the kit itself uses current. Each composite action is
+# its own directory, because Dependabot reads only the directories listed here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /*
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+    groups:
+      actions:
+        patterns: ["*"]
