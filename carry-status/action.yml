@@ -3,6 +3,9 @@ description: In a merge queue, publish a pull request's commit statuses on the q
 # For a required status that is published once for each pull request, such as the
 # review's: the queue makes a new commit, which has none. Run it on `merge_group`, in
 # a job with `statuses: write` and `pull-requests: read`.
+#
+# The queue must have "Only merge non-failing pull requests" on. The action fails when a
+# ruleset turns that off.
 inputs:
   contexts:
     description: The commit statuses to carry, one a line
@@ -21,5 +24,6 @@ runs:
         REPO: ${{ github.repository }}
         QUEUE_REF: ${{ github.event.merge_group.head_ref }}
         QUEUE_SHA: ${{ github.event.merge_group.head_sha }}
+        BASE_REF: ${{ github.event.merge_group.base_ref }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: '"$GITHUB_ACTION_PATH/carry-status.sh"'
