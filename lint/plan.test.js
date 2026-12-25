@@ -35,18 +35,20 @@ test('linters and paths narrow it', () => {
 })
 test("the repo's own markdown config replaces the kit's", () => {
   assert.equal(at().markdown.config.MD013, false)
-  assert.deepEqual(at().markdown.globs, [':README.md', ':vendor/x.md'])
+  assert.deepEqual(at().markdown.globs, ['README.md', 'vendor/x.md'])
+  write('a (b) [c].md'); write('d*.md'); git('add', '-A')
+  assert.deepEqual(at({ PATHS: '*.md\n!README.md' }).markdown.globs, ['a \\(b\\) \\[c\\].md', ':d*.md'])
   write('.markdownlint-cli2.jsonc', '{}')
   assert.equal(at().markdown.config, undefined)
 })
 test('config', () => {
-  const { options } = at({ CONFIG: 'shellcheck:\n  args: --severity=warning\nmarkdownlint: {fix: true}' })
+  const { options } = at({ CONFIG: 'shellcheck:\n  args: --severity=warning' })
   assert.equal(options.shellcheck.args, '--severity=warning')
   assert.equal(options.yamllint.args, '')
-  assert.equal(options.markdownlint.fix, 'true')
   for (const [env, message] of [
     [{ CONFIG: 'shellcheck: {severity: x}' }, /this linter has no option "severity"/],
     [{ CONFIG: 'markdownlint: {globs: x}' }, /cannot be set here: use the input paths/],
+    [{ CONFIG: 'markdownlint: {fix: true}' }, /thrown away/],
     [{ LINTERS: 'eslint' }, /no linter "eslint"/],
     [{ LINTERS: ' ' }, /names no linter/],
     [{ LINTERS: 'yamllint', CONFIG: 'shellcheck: {args: -x}' }, /options for shellcheck, which linters does not name/],

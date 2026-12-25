@@ -13,6 +13,7 @@ module.exports = {
     kit: {
       globs: files,
       separator: files,
+      fix: 'a fix in CI is thrown away, and the finding would pass',
       config: 'put a .markdownlint.jsonc or .markdownlint-cli2.jsonc file in the root of the repo',
       configPointer: 'put a .markdownlint.jsonc or .markdownlint-cli2.jsonc file in the root of the repo'
     }

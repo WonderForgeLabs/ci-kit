@@ -47,9 +47,15 @@ function plan({ LINTERS = '', PATHS = '', CONFIG = '' }, cwd = process.cwd()) {
 
   // With --config, this is only the base: a config file in the repo goes on top. So
   // the kit's rules are left out when the repo has its own.
-  const markdown = { globs: files.markdownlint.map((f) => `:${f}`) }
+  const markdown = { globs: files.markdownlint.map(literalGlob) }
   if (!hasMarkdownConfig(cwd)) markdown.config = JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults/markdownlint.json'), 'utf8'))
   return { options, files, markdown }
+}
+
+// A glob for exactly this file. markdownlint-cli2 also has `:<file>`, but the repo's
+// own `ignores` do not count for that form, so it is only for names that need it.
+function literalGlob(file) {
+  return /[*?\\]/.test(file) ? `:${file}` : file.replace(/[[\]{}()!+@|#^$]/g, '\\$&')
 }
 
 function hasMarkdownConfig(cwd) {
