@@ -8,6 +8,7 @@ mkdir "$tmp/bin"
 cat > "$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
+  *"/rules/branches/release%2F1 "*) cat "$FAKE/strategy" ;;
   *"-X POST"*) echo "$*" >> "$FAKE/writes"; [ ! -e "$FAKE/deny" ] ;;
   *"/pulls/7 "*) cat "$FAKE/head" ;;
   *"/commits/$HEAD/statuses"*) cat "$FAKE/statuses" ;;
@@ -23,7 +24,7 @@ check() {
   local name="$1" want="$2" writes="$3" got=0 wrote
   shift 3
   : > "$tmp/writes"
-  env REPO=o/r QUEUE_SHA=q QUEUE_REF=refs/heads/gh-readonly-queue/main/pr-7-0123abc CONTEXTS=review "$@" \
+  env REPO=o/r QUEUE_SHA=q BASE_REF=refs/heads/release/1 QUEUE_REF=refs/heads/gh-readonly-queue/release/1/pr-7-0123abc CONTEXTS=review "$@" \
     "$here/carry-status.sh" > "$tmp/out" 2>&1 || got=$?
   wrote=$(sed -E 's/.*statuses\/(\S+) -f state=(\S+) -f context=(.+) -f description=.*/\1:\3=\2/' "$tmp/writes" | paste -sd' ')
   if [ "$got" != "$want" ] || [ "$wrote" != "$writes" ]; then
@@ -31,6 +32,7 @@ check() {
   fi
 }
 echo "$HEAD" > "$tmp/head"
+echo ALLGREEN > "$tmp/strategy"
 # Two pages, newest first: the old success of `flaky` does not count.
 echo '[{"context":"flaky","state":"failure"},{"context":"review","state":"success"}][{"context":"flaky","state":"success"},{"context":"a b","state":"success"}]' > "$tmp/statuses"
 check 'a success is carried' 0 'q:review=success'
@@ -40,6 +42,11 @@ check 'one failure does not hide the rest' 1 'q:flaky=failure q:review=success' 
 check 'a missing status is a failure' 1 'q:nope=failure' CONTEXTS=nope
 check 'a branch with no number' 1 'q:review=failure' QUEUE_REF=refs/heads/main
 check 'no contexts' 1 '' CONTEXTS=$'\n'
+printf 'ALLGREEN\nHEADGREEN\n' > "$tmp/strategy"
+check 'a queue that merges failing pull requests' 1 'q:review=failure'
+rm "$tmp/strategy"; check 'a queue whose settings cannot be read' 1 'q:review=failure'
+: > "$tmp/strategy"; check 'a queue that no ruleset sets' 0 'q:review=success'
+grep -q '^::warning::No ruleset' "$tmp/out" || { echo 'FAIL: no warning'; fail=1; }
 touch "$tmp/deny"; check 'a status that cannot be published fails' 1 'q:review=success'; rm "$tmp/deny"
 rm "$tmp/statuses"; check 'statuses that cannot be read' 1 'q:review=failure'
 rm "$tmp/head"; check 'a pull request that cannot be read' 1 'q:review=failure'

@@ -175,8 +175,22 @@ your repo, replace its two local `uses:` lines with
   default branch, which does review it.
 - **A pull request from a fork** is refused unless you set `allow-forks`, because a
   run by hand has your secrets.
-- **With a merge queue**, publish the status for the queue's commit too: run
-  `carry-status` on `merge_group`. Do not use `skip-reason` there: it checks nothing.
+- **With a merge queue**, publish the status for the queue's commit too, as below. Keep
+  "Only merge non-failing pull requests" on in the queue. Do not use `skip-reason` there:
+  it checks nothing.
+
+```yaml
+on:
+  merge_group:
+jobs:
+  review-status:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: WonderForgeLabs/ci-kit/carry-status@<sha> # v2.4.0
+```
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.
