@@ -25,6 +25,8 @@ job names, and the required check names that rulesets pin, do not change.
 | `gate-assert` | Fails the gate job unless every job the change needs succeeded. |
 | `claude-review` | Reviews a pull request with Claude and classifies the findings. |
 | `claude-review-gate` | Passes or fails the pull request on those findings, as a commit status. |
+| `claude-bot` | Answers an `@claude` comment, review or issue. |
+| `follow-up-issues` | Files a pull request's open review findings as issues. |
 | `lint` | Runs actionlint, shellcheck, yamllint, markdownlint and hadolint. |
 | `image` | Builds a container image and pushes it with its tags. |
 | `npm-publish` | Builds an npm package and publishes it. |
@@ -194,6 +196,85 @@ jobs:
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.
+
+## The @claude bot
+
+```yaml
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened, assigned]
+jobs:
+  claude:
+    if: >-
+      contains(github.event.comment.body || github.event.review.body, '@claude') ||
+      (github.event_name == 'issues' &&
+      (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@<sha> # v7
+      - uses: WonderForgeLabs/ci-kit/claude-bot@<sha> # v2.5.0
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          app-id: ${{ secrets.MY_APP_ID }} # optional
+          app-private-key: ${{ secrets.MY_APP_PRIVATE_KEY }}
+          instructions: |
+            Run `go vet ./...` and `go test ./...` before you say that a change is done.
+          config: |
+            claude:
+              claude_args: --model opus --allowedTools "Bash(go:*)"
+```
+
+- **Only people with write access** get an answer. For anybody else the run is green and
+  does nothing. Bots need a name in `allowed_bots`.
+- **Tools that the bot needs**, such as an SDK, go in a step before it.
+- **A GitHub App of your own** lets the bot change workflow files, which the Claude app
+  cannot. Without one, leave out both inputs.
+- **`instructions`** go to Claude as they are, except that a heading becomes bold.
+  Anything that a person working on the repo must know too belongs in its CLAUDE.md.
+
+## Follow-up issues
+
+`follow-up-issues` reads the review comments of a pull request, groups the findings that
+are still open, and files an issue for each group with the label `pr-feedback`. The merge
+gate counts those findings as settled. The job fails when no such issue is there after it,
+and puts the label `failed:pr-follow-up-issues` on the pull request.
+
+```yaml
+on:
+  pull_request:
+    types: [labeled]
+concurrency: # `labeled` runs for every label, so another one must not end a run
+  group: follow-up-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+jobs:
+  follow-up:
+    if: github.event.label.name == 'claude-make-follow-up-issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@<sha> # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: WonderForgeLabs/ci-kit/follow-up-issues@<sha> # v2.5.0
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+```
 
 ## Linting
 
