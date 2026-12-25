@@ -1,0 +1,35 @@
+name: ci-kit review-summary-for-sha
+description: Find the claude[bot] review summary comment stamped for one commit.
+# The review stamps its summary with <!-- claude-review-sha: <sha> -->. A summary
+# with no stamp, or a stamp for another commit, is not a review of this commit.
+inputs:
+  sha:
+    description: The commit being gated
+    required: true
+  comments-file:
+    description: A file with the GitHub issue-comments JSON array for the PR
+    required: true
+outputs:
+  found:
+    description: true when a summary for this commit exists
+    value: ${{ steps.run.outputs.found }}
+  id:
+    description: The newest matching comment id, empty when none
+    value: ${{ steps.run.outputs.id }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        SHA: ${{ inputs.sha }}
+        COMMENTS: ${{ inputs.comments-file }}
+      run: |
+        set -uo pipefail
+        status=0
+        id=$("$GITHUB_ACTION_PATH/review-summary-for-sha.sh" "$SHA" "$COMMENTS") || status=$?
+        case "$status" in
+          0) echo "found=true" >>"$GITHUB_OUTPUT"; echo "id=$id" >>"$GITHUB_OUTPUT" ;;
+          1) echo "found=false" >>"$GITHUB_OUTPUT"; echo "id=" >>"$GITHUB_OUTPUT" ;;
+          *) exit "$status" ;;
+        esac

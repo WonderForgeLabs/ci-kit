@@ -1,0 +1,102 @@
+# eh-homelab/ScadBuddy's select-lanes.test.sh table at 56114158a, for scadbuddy.conf.
+# <backend agent_durable rust image android frontend agent docs_only> | <path>...
+true false false true false true true false | backend/scadbuddy/main.py
+true false false true false true true false | models/keychain/model.scad
+true false false true false true true false | test-fixtures/makerworld/manifest.json
+true false false true false true true false | test-fixtures/prime-tower/tower-choice.json
+true false false true false false false false | e2e-stack/compose.yaml
+true false false true false false false false | deploy/security/seccomp/profile-fetch.json
+true false false true false false false false | deploy/security/apparmor/scadbuddy-intake-sandbox
+true false false true false false false false | deploy/camera/mediamtx-relay.yml
+true false false true false true true false | backend/scadbuddy/camera/recorder.py
+false false false false false false false true | deploy/CLAUDE.md
+true false true true false false false false | workers/rust/vectors/slice_plate.json
+true false false true false true false false | frontend/page-csp.txt
+true false false true false false true false | workers/playwright-mcp/browser-vectors.json
+false false false false false false true false | workers/playwright-mcp/options.mjs
+true false false true false false false false | THIRD_PARTY_NOTICES.md
+true false false true false false false false | .github/scripts/merge-test-durations.sh
+true true false true false true true false | backend/uv.lock
+true true false true false true true false | backend/scadbuddy/migrations_agent/20261114T1609Z_session_file_bytes.sql
+true false false true false true true false | backend/scadbuddy/migrations/20260928T0840Z_settings.sql
+false true false false false false false false | agent-durable/scadbuddy_durable/worker.py
+false true false false false false true false | agent/src/secrets.ts
+false false false false false false true false | plugins/scadbuddy/skills/print/SKILL.md
+false true false false false false false false | .github/scripts/uv-git-pin.sh
+false true false false false false false false | .github/scripts/harness-pin.test.sh
+false false true false false false false false | workers/rust/crates/sb-slicer/src/lib.rs
+false false false true false true false false | frontend/src/main.tsx
+false false false true false false false false | deploy/cups/start.sh
+false false false true false true true false | scripts/gen-api-request-defaults.mjs
+false false false false false false false false | scripts/generate-go-client.sh
+false false false true false false false false | tools/go/bambuddy-fs/main.go
+true false false true false false false false | tools/go/core/internal/bus/testdata/history/entity_property.changed.json
+true false false true false false false false | tools/go/core/internal/inventory/store/testdata/actors.json
+false false false true false false false false | tools/go/core/internal/inventory/store/tx.go
+# The backend reads Go's recorded answers, the Python input's payload and Go's notice
+# (#6949 K1: tests/inventory/test_go_answers.py, test_core_client.py).
+true false false true false false false false | tools/go/core/internal/inventory/activities/testdata/answers/Item.json
+true false false true false false false false | tools/go/core/internal/inventory/activities/testdata/python_input.json
+true false false true false false false false | tools/go/core/internal/publish/testdata/inventory_operation_changed.json
+# The backend checks Go's money cases against invoice_money.py (#9006).
+true false false true false false false false | tools/go/core/internal/inventory/money/testdata/cases.json
+false false false true false false false false | tools/go/core/internal/inventory/money/money.go
+false false false true false false false false | tools/go/core/internal/inventory/activities/activities.go
+false false false true false false false false | tools/go/core/internal/bus/in.go
+false false false true false false false false | go.work
+false false false true false false false false | vendor/modules.txt
+false false false true false false false false | .github/scripts/bambuddy-fs-live.sh
+true true true true false false true false | Dockerfile
+true true true true false false true false | .dockerignore
+true true true true true true true false | .github/workflows/ci.yml
+true true true true true true true false | .github/scripts/select-lanes.sh
+true true true true true true true false | .github/scripts/changed-paths.sh
+false false false false false false false false | README.md
+# A backend test change runs the backend lane only: the frontend and agent read the API
+# spec the backend's code makes, not its tests. The storefront edge test is the one the
+# `frontend` job runs.
+true false false true false false false false | backend/tests/test_settings.py
+true false false true false true false false | backend/tests/storefront/test_real_build.py
+false false false true false true true false | frontend/src/agent/chat/protocol.ts
+false false false true false true true false | frontend/src/api/sessionTurn.ts
+false false false true false true false false | frontend/src/components/Nav.tsx
+false false false true false true false false | tools/go/core/internal/inventory/routes/problems.go
+false false false false true false false false | app/ScadBuddy/MainPage.xaml.cs
+false false false false true false false false | app/ScadBuddy/Resources/Raw/nfc-polyfill.js
+false false false false false false false true | app/CLAUDE.md
+false false false false false false false false | appx/foo.cs
+# The design spec is the exception: agent/test/evalScoring.test.ts reads its §6.2, so a
+# change to it is not docs-only and the agent job runs (#7792).
+false false false false false false true false | docs/superpowers/specs/2026-09-22-scadbuddy-design.md
+# So is the inventory model README: the Go proof tests compare its matrix (#6949).
+false false false false false false false false | docs/inventory-model/README.md
+false false false false false false false true | docs/superpowers/specs/2026-09-27-template-pipelines-design.md
+false false false false false false false false | .github/workflows/build-image.yml
+false false false false false false false false | backendx/foo.py
+false false false false false false false false | workers/rustacean.md
+false false false true false true false false | frontend/page-csp.txt.bak
+true false true true false false false false | backend/x.py workers/rust/Cargo.toml
+false false false false false false false true | docs/ai/operating.md docs/architecture/ci-and-deploy.md
+false false false false false false true false | docs/superpowers/specs/2026-09-22-scadbuddy-design.md README.md
+false false false false false false false false | docs/architecture/diagram.png
+false false false false false false false false | docs.md
+true false false true false false false false | backend/docs/notes.md
+# CLAUDE.md and AGENTS.md are docs in every directory, and select no lane.
+false false false false false false false true | CLAUDE.md
+false false false false false false false true | AGENTS.md
+false false false false false false false true | backend/CLAUDE.md
+false false false false false false false true | workers/rust/CLAUDE.md agent-durable/AGENTS.md models/CLAUDE.md docs/ai/operating.md
+false false false true false true false false | backend/CLAUDE.md frontend/src/main.tsx
+true false false true false true true false | frontend/CLAUDE.md backend/scadbuddy/main.py
+false false false false false false false false | CLAUDE.md README.md
+true false false true false false false false | backend/NOTCLAUDE.md
+true false false true false false false false | backend/CLAUDE.md.bak
+true false false true false false false false | backend/CLAUDE.md/x.py
+true false false true false false false false | backend/CLAUDExmd
+# A vendored module's CLAUDE.md or AGENTS.md is code: the Go vendor drift check runs.
+false false false true false false false false | vendor/go.opentelemetry.io/otel/AGENTS.md
+false false false true false false false false | tools/go/scadbuddy-client/vendor/go.opentelemetry.io/otel/CLAUDE.md
+false false false true false false false false | CLAUDE.md tools/go/scadbuddy-client/vendor/go.opentelemetry.io/otel/AGENTS.md
+# #7891: each path `read_by_tests` names is re-included in ci.yml's push `paths`, so a
+# push to main that changes only that doc still runs CI. The check runs one way: ci.yml
+# also re-includes paths that `read_by_tests` does not name (`**/vendor/**`).

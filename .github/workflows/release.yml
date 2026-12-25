@@ -1,0 +1,46 @@
+name: Release
+
+# VERSION is the one source of the version. A merge to main that sets a new
+# VERSION tags that commit vX.Y.Z, which never moves, and moves vX to it.
+# Consumers pin a commit SHA with the version as a comment.
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag the version
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' <VERSION)
+          if ! [[ "$version" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION must be X.Y.Z, got '$version'"
+            exit 1
+          fi
+          major="v${BASH_REMATCH[1]}"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version already exists. A released version never changes: bump VERSION."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$version" -m "v$version"
+          git tag -fa "$major" -m "$major -> v$version"
+          git push origin "v$version"
+          git push --force origin "$major"
+          echo "Released v$version; $major now points at it."
