@@ -1,11 +1,11 @@
 name: Claude review
 
-# The kit reviews its own pull requests, with the copy of its actions on main, so
-# that a pull request cannot change the review or the gate that decide on it.
+# The kit reviews its own pull requests with the copy of its actions on main, so a
+# change to the review or the gate does not grade itself.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -18,7 +18,8 @@ on:
         default: false
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  # An edited title must not cancel the review that is running.
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -26,8 +27,12 @@ permissions:
 
 jobs:
   review:
-    # A fork's pull request gets no secrets, so it has no review here.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    # A fork's pull request gets no secrets, so it has no review here. `edited`
+    # counts only when the base branch changed: that changes the diff.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.base))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -36,6 +41,7 @@ jobs:
       issues: write
       id-token: write
       actions: read
+      statuses: write
     outputs:
       head-sha: ${{ steps.head.outputs.sha }}
       result: ${{ steps.review.outputs.result }}

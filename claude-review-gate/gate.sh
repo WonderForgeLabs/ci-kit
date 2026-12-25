@@ -17,7 +17,7 @@ field() { jq -r "$1" <<<"$RESULT" 2>/dev/null || true; }
 
 sticky_id() {
   api api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" 2>/dev/null \
-    | jq -rs --arg m "$marker" 'add // [] | [.[] | select(.body // "" | startswith($m))] | last | .id // empty' 2>/dev/null || true
+    | jq -rs --arg m "$marker" 'add // [] | [.[] | select(.user.type == "Bot" and (.body // "" | startswith($m)))] | last | .id // empty' 2>/dev/null || true
 }
 
 fail() { # $1 Markdown: why
@@ -94,9 +94,9 @@ This is a fault in the review job, not a finding about this pull request."
 
   # claude-code-action ends with success and no execution log when the pull
   # request's copy of the workflow differs from the default branch's: its guard
-  # against a pull request that rewrites the workflow to reach the secrets. That
-  # passes only when this pull request is the one that edits the workflow. A
-  # branch that is just behind has the same mismatch, and nobody reviewed it.
+  # against a pull request that rewrites the workflow to reach the secrets. So
+  # nobody reviewed the change. A run by hand uses the default branch's workflow,
+  # and can review it.
   if [ "$(field .review_ran)" != true ]; then
     workflow=${GITHUB_WORKFLOW_REF%%@*}
     workflow=${workflow#"$REPO/"}
@@ -104,7 +104,7 @@ This is a fault in the review job, not a finding about this pull request."
       fail "The review skipped itself, and this pull request's files could not be read to tell why."
     fi
     if grep -qxF -- "$workflow" <<<"$files"; then
-      pass "The review skipped itself because this pull request edits \`$workflow\`. Read that change yourself before you merge."
+      fail "The review skipped itself because this pull request edits \`$workflow\`. Run that workflow by hand from the default branch, with this pull request's number."
     fi
     fail "The review skipped itself because this branch's \`$workflow\` is behind the default branch. Merge the default branch into this one."
   fi
@@ -129,6 +129,9 @@ case "$verdict" in
   pass | fail) ;;
   *) fail "The classification gave no verdict." ;;
 esac
+if [ "$(field '.verdict.outstanding_findings | type == "array" and all(.[]; type == "object")')" != true ]; then
+  fail "The classification's list of open findings could not be read."
+fi
 
 number() { local n; n=$(field "$1"); [[ "$n" =~ ^[0-9]+$ ]] && echo "$n" || echo 0; }
 docs=$(number '.verdict.docs_count // 0')

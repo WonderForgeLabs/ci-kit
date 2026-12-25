@@ -123,9 +123,14 @@ your repo, replace its two local `uses:` lines with
 - **Grade again without a new review**: run the workflow by hand with `gate_only`,
   for example after the open findings were filed as issues.
 - **Skip on purpose**, for example for Dependabot, with `skip-reason` on the gate.
-- A pull request that edits the review workflow itself is not reviewed:
+- **A pull request that edits the review workflow** is not reviewed by itself:
   claude-code-action refuses to run a workflow that differs from the default
-  branch's. The gate passes it, so read that change yourself.
+  branch's. The gate fails and asks you to run the workflow by hand from the
+  default branch, which does review it.
+- **A pull request from a fork** is refused unless you set `allow-forks`, because a
+  run by hand has your secrets.
+- **With a merge queue**, publish the status for the queue's commit too, from the
+  pull request's own status. Do not use `skip-reason` there: it checks nothing.
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.

@@ -4,7 +4,7 @@ description: Review a pull request with Claude, then classify the findings for c
 # head with `fetch-depth: 0` first: a very large diff is read with git.
 #
 # The job needs `contents: read`, `pull-requests: write`, `issues: write`,
-# `id-token: write` and `actions: read`. Pass `result` to claude-review-gate in
+# `id-token: write`, `actions: read` and `statuses: write`. Pass `result` to claude-review-gate in
 # a second job: claude-code-action changes this job's token, and a later step
 # that writes with it can get a 403.
 #
@@ -21,6 +21,14 @@ inputs:
       The full SHA of the pull request's head, which is also what is checked out.
       Not github.sha on a pull_request event: that is a merge commit.
     required: true
+  allow-forks:
+    description: |
+      true to review a pull request whose branch is in another repo. Its code is
+      then checked out in a job that holds your token.
+    default: 'false'
+  status-context:
+    description: The gate's commit status, set to pending while the review runs. Empty leaves it alone.
+    default: claude-review
   gate-only:
     description: true to classify the review that is already posted for head-sha, without a new review
     default: 'false'
@@ -58,6 +66,11 @@ runs:
         HEAD_SHA: ${{ inputs.head-sha }}
         GATE_ONLY: ${{ inputs.gate-only }}
         HAS_TOKEN: ${{ inputs.claude-code-oauth-token != '' }}
+        ALLOW_FORKS: ${{ inputs.allow-forks }}
+        CONTEXT: ${{ inputs.status-context }}
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         set -euo pipefail
         fail() { echo "::error::claude-review: $1"; exit 1; }
@@ -67,6 +80,17 @@ runs:
         [ "$HAS_TOKEN" = true ] || fail "claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"
         head=$(git rev-parse HEAD) || fail "check out the pull request's head first"
         [ "$head" = "$HEAD_SHA" ] || fail "the checkout is at $head, not at head-sha $HEAD_SHA"
+        from=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // "a deleted repo"') || fail "cannot read pull request $PR_NUMBER"
+        if [ "$from" != "$REPO" ] && [ "$ALLOW_FORKS" != true ]; then
+          fail "the pull request comes from $from. Set allow-forks to review it."
+        fi
+        # The status belongs to the commit, so a commit that passed on another base
+        # branch still shows success. Take that back until this review is graded.
+        if [ -n "$CONTEXT" ] && [ "$GATE_ONLY" != true ]; then
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context="$CONTEXT" \
+            -f description="The review is running." -f target_url="$RUN_URL" >/dev/null \
+            || fail "cannot publish the '$CONTEXT' status. The job needs 'statuses: write'"
+        fi
 
     # Installed once here, with retries, for every claude-code-action step below.
     # Left to itself, each step downloads both, and one HTTP 429 or 504 fails the
@@ -93,7 +117,7 @@ runs:
         FOCUS: ${{ inputs.focus }}
       run: |
         set -euo pipefail
-        for name in review resume gate; do
+        for name in review resume; do
           text=$("$GITHUB_ACTION_PATH/render-prompt.sh" "$GITHUB_ACTION_PATH/prompts/$name.md")
           end="CI_KIT_$(openssl rand -hex 16)"
           printf '%s<<%s\n%s\n%s\n' "$name" "$end" "$text" "$end" >> "$GITHUB_OUTPUT"
@@ -109,12 +133,16 @@ runs:
         path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
         allowed_bots: ${{ inputs.allowed-bots }}
+        # Only the settings below count, never the ones in the checkout: on a
+        # dispatched run the action does not take those from the base branch.
         claude_args: |
-          --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+          --setting-sources user --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
         additional_permissions: |
           actions: read
-        # A deny rule beats --allowedTools, so the reviewer can never change the
-        # branch, whatever tools a repo allows.
+          contents: read
+        # A deny rule beats --allowedTools. It stops the reviewer from fixing things
+        # by mistake. The token's `contents: read` above is what limits it when it is
+        # misled, because `gh` and `git` can write in more ways than these rules name.
         settings: |
           {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
         prompt: ${{ steps.prompts.outputs.review }}
@@ -162,17 +190,40 @@ runs:
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
         allowed_bots: ${{ inputs.allowed-bots }}
         claude_args: |
-          --resume ${{ steps.review.outputs.session_id }} --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
+          --resume ${{ steps.review.outputs.session_id }} --setting-sources user --allowedTools "${{ inputs.allowed-tools }}" --model "${{ inputs.model }}"
         additional_permissions: |
           actions: read
+          contents: read
         settings: |
           {"permissions": {"deny": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git rm:*)", "Bash(git push:*)"]}}
         prompt: ${{ steps.prompts.outputs.resume }}
 
+    # The classifier gets the id of the one comment to grade, so it reads no
+    # comment that somebody else wrote. With no summary there is nothing to grade,
+    # and the gate fails on that by itself.
+    - name: Find the review to grade
+      id: summary
+      if: ${{ !cancelled() && steps.prompts.outcome == 'success' && (inputs.gate-only == 'true' || steps.review.outputs.execution_file != '') }}
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+      run: |
+        set -euo pipefail
+        # An earlier run's log must not explain this one.
+        rm -f "$RUNNER_TEMP/claude-execution-output.json"
+        SUMMARY_ID=$("$GITHUB_ACTION_PATH/find-summary.sh") || { echo "::warning::There is no review of $HEAD_SHA to grade."; exit 1; }
+        export SUMMARY_ID
+        text=$("$GITHUB_ACTION_PATH/render-prompt.sh" "$GITHUB_ACTION_PATH/prompts/gate.md")
+        end="CI_KIT_$(openssl rand -hex 16)"
+        printf 'prompt<<%s\n%s\n%s\n' "$end" "$text" "$end" >> "$GITHUB_OUTPUT"
+
     - name: Classify the findings
       id: gate
-      # A skipped review (no execution log) leaves nothing to classify.
-      if: ${{ !cancelled() && steps.prompts.outputs.gate != '' && (inputs.gate-only == 'true' || steps.review.outputs.execution_file != '') }}
+      if: ${{ !cancelled() && steps.summary.outputs.prompt != '' }}
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
@@ -180,10 +231,14 @@ runs:
         path_to_claude_code_executable: ${{ steps.claude_install.outputs.path }}
         path_to_bun_executable: ${{ steps.bun_install.outputs.path }}
         allowed_bots: ${{ inputs.allowed-bots }}
+        additional_permissions: |
+          contents: read
+          issues: read
+          pull_requests: read
         claude_args: |
-          --allowedTools "Read,Glob,Grep,LS,Bash(gh:*),Bash(jq:*)" --model "${{ inputs.gate-model }}"
-          --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outstanding_findings":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"severity":{"type":"string"},"fix_kind":{"type":"string","enum":["mechanical","decision"]}},"required":["title","fix_kind"]}},"addressed_count":{"type":"integer"},"docs_count":{"type":"integer"},"non_blocking_count":{"type":"integer"},"reason":{"type":"string"}},"required":["verdict","reason","docs_count"]}'
-        prompt: ${{ steps.prompts.outputs.gate }}
+          --setting-sources user --allowedTools "Read,Glob,Grep,LS,Bash(gh:*),Bash(jq:*)" --model "${{ inputs.gate-model }}"
+          --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"outstanding_findings":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"severity":{"type":"string"},"fix_kind":{"type":"string","enum":["mechanical","decision"]}},"required":["title","fix_kind"]}},"addressed_count":{"type":"integer"},"docs_count":{"type":"integer"},"non_blocking_count":{"type":"integer"},"reason":{"type":"string"}},"required":["verdict","reason","docs_count","outstanding_findings"]}'
+        prompt: ${{ steps.summary.outputs.prompt }}
     - name: Explain a failed classification
       id: gate_error
       if: ${{ !cancelled() && steps.gate.outcome != 'skipped' }}

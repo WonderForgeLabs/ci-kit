@@ -38,7 +38,7 @@ summary() { # $1 the SHA that the posted review carries
   jq -n --arg sha "$1" '[{id: 7, user: {login: "claude[bot]"}, created_at: "2026-01-01T00:00:00Z",
     body: "## Blocking\nNone.\n<!-- claude-review-sha: \($sha) -->"}]' > "$FAKE/comments.json"
 }
-sticky() { jq '. + [{id: 9, user: {login: "bot"}, created_at: "2026-01-01T00:00:00Z", body: "<!-- merge-gate-sticky -->\nold"}]' \
+sticky() { jq '. + [{id: 9, user: {login: "bot", type: "Bot"}, created_at: "2026-01-01T00:00:00Z", body: "<!-- merge-gate-sticky -->\nold"}]' \
   "$FAKE/comments.json" > "$FAKE/c" && mv "$FAKE/c" "$FAKE/comments.json"; }
 result() { # $1 a jq edit of a clean pass
   jq -cn --arg sha "$SHA" '{head_sha: $sha, gate_only: false, review_outcome: "success", review_ran: true,
@@ -67,6 +67,10 @@ fresh; expect 'a clean review passes' 0 '' RESULT="$(result)"
 no_write 'a pass with no earlier failure posts no comment' '/comments'
 fresh; sticky; expect 'a pass updates the earlier failure' 0 'comments/9' RESULT="$(result)"
 
+fresh; sticky; jq '. + [{id: 10, user: {login: "someone", type: "User"}, body: "<!-- merge-gate-sticky -->"}]' "$FAKE/comments.json" > "$FAKE/c" && mv "$FAKE/c" "$FAKE/comments.json"
+expect "a person's comment with the marker is left alone" 0 'comments/9' RESULT="$(result)"
+no_write "a person's comment with the marker is never edited" 'comments/10'
+
 # Fail closed.
 fresh; expect 'no result at all' 1 'did not finish' RESULT=
 fresh; expect 'a result that is not JSON' 1 'did not finish' RESULT='{"verdict":'
@@ -81,6 +85,9 @@ fresh; expect 'the classification failed' 1 'could not be classified' RESULT="$(
 fresh; expect 'no verdict' 1 'no verdict' RESULT="$(result '.verdict = null')"
 fresh; expect 'an unknown verdict' 1 'no verdict' RESULT="$(result '.verdict.verdict = "maybe"')"
 fresh; expect 'a pass that lists an open finding' 1 'still listed' RESULT="$(result '.verdict.outstanding_findings = [{title: "t", fix_kind: "decision"}]')"
+for odd in '["SQL injection"]' '{"a": "x"}' '[{"title": "t", "fix_kind": "decision"}, "x"]' null; do
+  fresh; expect "findings that are $odd" 1 'could not be read' RESULT="$(result ".verdict.outstanding_findings = $odd")"
+done
 fresh; expect 'a fail verdict names the finding' 1 '- [high] [decision] SQL injection' \
   RESULT="$(result '.verdict |= (.verdict = "fail" | .outstanding_findings = [{title: "SQL injection", severity: "high", fix_kind: "decision"}])')"
 fresh; touch "$FAKE/deny-writes"; expect 'a comment that cannot be posted does not change the decision' 1 'Could not post' RESULT="$(result '.verdict.verdict = "fail"')"
@@ -88,7 +95,7 @@ fresh; touch "$FAKE/deny-writes"; expect 'a comment that cannot be posted does n
 # The workflow-validation skip.
 fresh; expect 'the skip fails for a branch that is only behind' 1 'behind the default branch' RESULT="$(result '.review_ran = false')"
 fresh; echo '[{"filename":".github/workflows/review.yml"}]' > "$FAKE/files.json"
-expect 'the skip passes for the pull request that edits the workflow' 0 'edits' RESULT="$(result '.review_ran = false')"
+expect 'the skip fails for the pull request that edits the workflow, and says what to do' 1 'by hand from the default branch' RESULT="$(result '.review_ran = false')"
 fresh; echo '[{"filename":"x/.github/workflows/review.yml"}]' > "$FAKE/files.json"
 expect 'a file that only ends like the workflow does not count' 1 'behind' RESULT="$(result '.review_ran = false')"
 fresh; rm "$FAKE/files.json"; expect 'the skip fails when the files cannot be read' 1 'could not be read' RESULT="$(result '.review_ran = false')"
