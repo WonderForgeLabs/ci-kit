@@ -215,7 +215,7 @@ permissions:
   packages: write
 steps:
   - uses: actions/checkout@<sha> # v7
-  - uses: WonderForgeLabs/ci-kit/image@<sha> # v2.1.0
+  - uses: WonderForgeLabs/ci-kit/image@<sha> # v2.3.0
     with:
       image: forge-api # ghcr.io/<owner>/forge-api
       push: ${{ github.event_name != 'pull_request' }}
