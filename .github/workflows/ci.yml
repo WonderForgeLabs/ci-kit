@@ -52,7 +52,7 @@ jobs:
       - name: Options of the wrapped actions
         run: node tools/bind.js --check
       - name: actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 
   # The gate is ci-kit's own gate-assert, so every PR here runs it for real.
   gate:
