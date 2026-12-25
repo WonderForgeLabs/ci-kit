@@ -5,6 +5,7 @@
 // true when it includes every changed path.
 'use strict'
 const fs = require('node:fs')
+const path = require('node:path')
 const { readFilters } = require('../lib/paths.js')
 
 // changed: the changed paths, or null to select every lane.
@@ -14,7 +15,7 @@ function select(text, file, changed) {
   const names = [...filters.keys()].filter((n) => n !== 'docs' && !n.startsWith('_'))
   if (!names.length) throw new Error(`${file} names no lane`)
   // The filters decide what runs, so a change to them runs everything.
-  const all = changed === null || changed.includes(file)
+  const all = changed === null || changed.includes(path.posix.normalize(file))
   const code = all ? [] : changed.filter((p) => !docs?.(p))
   return {
     lanes: Object.fromEntries(names.map((n) => [n, all || code.some(filters.get(n))])),

@@ -44,5 +44,7 @@ test('config reaches each step alone', () => {
   const r = at('', 'review:\n  show_full_output: true\n')
   assert.equal(r.review.show_full_output, 'true')
   assert.equal(r.classify.show_full_output, 'false')
+  assert.equal(r.review.allowed_bots, '*', 'a pull request from Dependabot is reviewed')
+  assert.equal(at('', 'review: {allowed_bots: renovate}').review.allowed_bots, 'renovate')
   assert.throws(() => at('', 'review:\n  settings: x\n'), /cannot be set here/)
 })

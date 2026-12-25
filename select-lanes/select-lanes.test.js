@@ -31,6 +31,7 @@ test('lanes and docs', () => {
   assert.deepEqual(web("docs: ['**.md']", 'web/README.md', 'x.go'), [false, false])
   assert.deepEqual(web("docs: ['**.md', '!web/spec.md']", 'web/spec.md'), [true, false])
   assert.deepEqual(web("docs: ['**']", F), [true, false], 'a change to the filters file selects every lane')
+  assert.equal(select('web: [web/**]', './x.yml', ['x.yml']).lanes.web, true)
   assert.deepEqual(Object.keys(select("_part: [a]\nweb: [b]\ndocs: [c]", F, null).lanes), ['web'])
 })
 

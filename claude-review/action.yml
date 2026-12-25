@@ -162,7 +162,6 @@ runs:
         classify_inline_comments: ${{ fromJSON(steps.config.outputs.review)['classify_inline_comments'] }}
         display_report: ${{ fromJSON(steps.config.outputs.review)['display_report'] }}
         exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['exclude_comments_by_actor'] }}
-        github_token: ${{ fromJSON(steps.config.outputs.review)['github_token'] }}
         include_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['include_comments_by_actor'] }}
         include_fix_links: ${{ fromJSON(steps.config.outputs.review)['include_fix_links'] }}
         label_trigger: ${{ fromJSON(steps.config.outputs.review)['label_trigger'] }}
@@ -171,12 +170,10 @@ runs:
         restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.review)['restrict_untrusted_prs'] }}
         show_full_output: ${{ fromJSON(steps.config.outputs.review)['show_full_output'] }}
         ssh_signing_key: ${{ fromJSON(steps.config.outputs.review)['ssh_signing_key'] }}
-        track_progress: ${{ fromJSON(steps.config.outputs.review)['track_progress'] }}
         trigger_phrase: ${{ fromJSON(steps.config.outputs.review)['trigger_phrase'] }}
         use_bedrock: ${{ fromJSON(steps.config.outputs.review)['use_bedrock'] }}
         use_commit_signing: ${{ fromJSON(steps.config.outputs.review)['use_commit_signing'] }}
         use_foundry: ${{ fromJSON(steps.config.outputs.review)['use_foundry'] }}
-        use_sticky_comment: ${{ fromJSON(steps.config.outputs.review)['use_sticky_comment'] }}
         use_vertex: ${{ fromJSON(steps.config.outputs.review)['use_vertex'] }}
         # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
@@ -257,7 +254,6 @@ runs:
         classify_inline_comments: ${{ fromJSON(steps.config.outputs.review)['classify_inline_comments'] }}
         display_report: ${{ fromJSON(steps.config.outputs.review)['display_report'] }}
         exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['exclude_comments_by_actor'] }}
-        github_token: ${{ fromJSON(steps.config.outputs.review)['github_token'] }}
         include_comments_by_actor: ${{ fromJSON(steps.config.outputs.review)['include_comments_by_actor'] }}
         include_fix_links: ${{ fromJSON(steps.config.outputs.review)['include_fix_links'] }}
         label_trigger: ${{ fromJSON(steps.config.outputs.review)['label_trigger'] }}
@@ -266,12 +262,10 @@ runs:
         restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.review)['restrict_untrusted_prs'] }}
         show_full_output: ${{ fromJSON(steps.config.outputs.review)['show_full_output'] }}
         ssh_signing_key: ${{ fromJSON(steps.config.outputs.review)['ssh_signing_key'] }}
-        track_progress: ${{ fromJSON(steps.config.outputs.review)['track_progress'] }}
         trigger_phrase: ${{ fromJSON(steps.config.outputs.review)['trigger_phrase'] }}
         use_bedrock: ${{ fromJSON(steps.config.outputs.review)['use_bedrock'] }}
         use_commit_signing: ${{ fromJSON(steps.config.outputs.review)['use_commit_signing'] }}
         use_foundry: ${{ fromJSON(steps.config.outputs.review)['use_foundry'] }}
-        use_sticky_comment: ${{ fromJSON(steps.config.outputs.review)['use_sticky_comment'] }}
         use_vertex: ${{ fromJSON(steps.config.outputs.review)['use_vertex'] }}
         # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
@@ -336,22 +330,18 @@ runs:
         classify_inline_comments: ${{ fromJSON(steps.config.outputs.classify)['classify_inline_comments'] }}
         display_report: ${{ fromJSON(steps.config.outputs.classify)['display_report'] }}
         exclude_comments_by_actor: ${{ fromJSON(steps.config.outputs.classify)['exclude_comments_by_actor'] }}
-        github_token: ${{ fromJSON(steps.config.outputs.classify)['github_token'] }}
         include_comments_by_actor: ${{ fromJSON(steps.config.outputs.classify)['include_comments_by_actor'] }}
         include_fix_links: ${{ fromJSON(steps.config.outputs.classify)['include_fix_links'] }}
         label_trigger: ${{ fromJSON(steps.config.outputs.classify)['label_trigger'] }}
         plugin_marketplaces: ${{ fromJSON(steps.config.outputs.classify)['plugin_marketplaces'] }}
         plugins: ${{ fromJSON(steps.config.outputs.classify)['plugins'] }}
         restrict_untrusted_prs: ${{ fromJSON(steps.config.outputs.classify)['restrict_untrusted_prs'] }}
-        settings: ${{ fromJSON(steps.config.outputs.classify)['settings'] }}
         show_full_output: ${{ fromJSON(steps.config.outputs.classify)['show_full_output'] }}
         ssh_signing_key: ${{ fromJSON(steps.config.outputs.classify)['ssh_signing_key'] }}
-        track_progress: ${{ fromJSON(steps.config.outputs.classify)['track_progress'] }}
         trigger_phrase: ${{ fromJSON(steps.config.outputs.classify)['trigger_phrase'] }}
         use_bedrock: ${{ fromJSON(steps.config.outputs.classify)['use_bedrock'] }}
         use_commit_signing: ${{ fromJSON(steps.config.outputs.classify)['use_commit_signing'] }}
         use_foundry: ${{ fromJSON(steps.config.outputs.classify)['use_foundry'] }}
-        use_sticky_comment: ${{ fromJSON(steps.config.outputs.classify)['use_sticky_comment'] }}
         use_vertex: ${{ fromJSON(steps.config.outputs.classify)['use_vertex'] }}
         # end bind
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}

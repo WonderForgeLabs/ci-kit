@@ -12,4 +12,7 @@ const kit = {
   path_to_claude_code_executable: 'the kit installs it',
   path_to_bun_executable: 'the kit installs it'
 }
-module.exports = { review: { action, kit }, classify: { action, kit } }
+// Without this the action refuses every run that a bot starts, and the gate then
+// fails each pull request from Dependabot.
+const defaults = { allowed_bots: '*' }
+module.exports = { review: { action, kit, defaults }, classify: { action, kit, defaults } }

@@ -150,7 +150,9 @@ your repo, replace its two local `uses:` lines with
   request cannot take its own files out of the review. When none of the changed files
   is in scope, the gate passes and says so.
 - **Set the review's own options** with `config`, under `review`, and those of the
-  step that sorts the findings under `classify`.
+  step that sorts the findings under `classify`. In `claude_args`, `--model` replaces
+  the kit's model and `--allowedTools` adds to the kit's tools. Runs that a bot starts,
+  such as Dependabot's, are reviewed; set `allowed_bots` to change that.
 - **Require the commit status** (`status-context`, by default `claude-review`) in
   your branch rule, not the job. GitHub counts a skipped job as a pass.
 - **Grade again without a new review**: run the workflow by hand with `gate_only`,
