@@ -43,6 +43,7 @@ docs: ['docs/**', '**/CLAUDE.md', '!**/vendor/**']
   it a JavaScript regular expression. `!` in front excludes.
 - The last pattern that matches a path decides. A list with only `!` patterns starts
   from every path.
+- Patterns start at the root of the repo, with no `/` or `./` in front.
 - Quote a pattern that starts with `*` or `!`, or that has a comma or bracket.
 - A filter can include another one through a YAML anchor. A name that starts with `_`
   is only a part for others, not a lane:
@@ -148,7 +149,7 @@ your repo, replace its two local `uses:` lines with
   of the review's instructions come with the kit.
 - **Limit it** with `paths`. The filters file is read from the base branch, so a pull
   request cannot take its own files out of the review. So add the file before you
-  name a filter from it. An edit of that file is always reviewed. `paths` needs a
+  name a filter from it. An edit of that file or of the workflow is always reviewed. `paths` needs a
   checkout with `fetch-depth: 0`. When none of the changed files
   is in scope, the gate passes and says so.
 - **Set the review's own options** with `config`, under `review`, and those of the
