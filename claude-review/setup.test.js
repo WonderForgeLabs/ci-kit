@@ -48,6 +48,19 @@ test('nothing in scope', () => {
   assert.equal(at('docs/**\nREADME.md').nothing, true)
   assert.equal(at('other/**').nothing, false)
 })
+test('what can set paths is always reviewed', () => {
+  for (const f of ['.github/workflows/called.yml', '.github/actions/review/run.sh', 'ci/review/action.yml', 'action.yaml']) {
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    write({ [f]: 'paths: none/**' })
+    assert.equal(at('none/**').nothing, false, f)
+  }
+})
+test('many files are not listed one by one', () => {
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write(Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`many/${i}`, 'x'])))
+  write({ 'one': 'x' })
+  assert.match(at('many/**').paths, /^201 of the 202 changed files are in scope: everything under \.github.*\n\nmany\/\*\*\n/)
+})
 test('config reaches each step alone', () => {
   const r = at('', 'review:\n  show_full_output: true\n')
   assert.equal(r.review.show_full_output, 'true')
