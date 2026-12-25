@@ -13,7 +13,7 @@ const at = (env = {}) => plan({ LINTERS: ALL, ...env }, dir)
 
 write('.github/workflows/ci.yml'); write('.github/workflows/sub/x.yml'); write('.github/ci-paths.yml', "mine: ['**', '!vendor/**']")
 write('a b.sh'); write('bin/tool', '#!/usr/bin/env bash\n'); write('bin/other', '#!/usr/bin/env python3\n'); write('bin/fish', '#!/usr/bin/fish\n')
-write('README.md'); write('vendor/x.md'); write('Dockerfile'); write('api/Dockerfile.dev'); write('web.Dockerfile'); write('Dockerfile.dockerignore'); write('gone.sh')
+write('README.md'); write('vendor/x.md'); write('Dockerfile'); write('api/Dockerfile.dev'); write('web.Dockerfile'); write('Dockerfile.dockerignore'); write('Containerfile.lock'); write('gone.sh')
 write('untracked.sh')
 fs.symlinkSync('a b.sh', path.join(dir, 'link.sh'))
 const git = (...a) => execFileSync('git', a, { cwd: dir })

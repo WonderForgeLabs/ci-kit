@@ -15,6 +15,7 @@ case "$args" in
   *"/check-runs"*) cat "$FAKE/checks.json" ;;
   *"/files?"*) jq -r '.[].filename' "$FAKE/files.json" ;;
   *"/comments?"*) cat "$FAKE/comments.json" ;;
+  *"/pulls/"*"--jq .labels[].name"*) jq -r '.labels[]?.name' "$FAKE/pull.json" ;;
   *"/pulls/"*) jq -r '[.state, (.merged_at != null), (.head.repo.full_name // "none"), .head.sha] | @tsv' "$FAKE/pull.json" ;;
   *) echo "unexpected gh $args" >&2; exit 99 ;;
 esac
@@ -49,7 +50,8 @@ result() { # $1 a jq edit of a clean pass
 expect() { # $1 name, $2 exit status, $3 text in the output or the writes ('' for any), then VAR=value...
   local name="$1" want="$2" text="$3" out got
   shift 3
-  out=$(env REPO=o/r PR_NUMBER=5 HEAD_SHA="$SHA" GITHUB_API_TOKEN=api COMMENT_TOKEN=comment DEFAULT_BRANCH=main \
+  : > "$FAKE/output"
+  out=$(env GITHUB_OUTPUT="$FAKE/output" REPO=o/r PR_NUMBER=5 HEAD_SHA="$SHA" GITHUB_API_TOKEN=api COMMENT_TOKEN=comment DEFAULT_BRANCH=main \
     GITHUB_WORKFLOW_REF="o/r/.github/workflows/review.yml@refs/heads/x" "$@" "$here/gate.sh" 2>&1)
   got=$?
   if [ "$got" -eq "$want" ] && grep -qF -- "$text" <<<"$out$(cat "$FAKE/writes")"; then
@@ -71,8 +73,20 @@ fresh; sticky; jq '. + [{id: 10, user: {login: "someone", type: "User"}, body: "
 expect "a person's comment with the marker is left alone" 0 'comments/9' RESULT="$(result)"
 no_write "a person's comment with the marker is never edited" 'comments/10'
 
+# described NAME TEXT: the commit status's description after the last case.
+described() {
+  local got
+  got=$(sed -n 's/^text=//p' "$FAKE/output" | tail -n 1)
+  if [ "$got" = "$2" ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "FAIL $1: described as '$got', want '$2'"; fi
+}
+fresh; expect 'a pass' 0 '' RESULT="$(result)"
+described 'a pass' 'Blocking review findings are settled.'
+fresh; expect 'a skip reason on two lines' 0 '' SKIP_REASON=$'one\ntwo=x'
+described 'a skip reason on two lines' 'one two=x'
+
 # Fail closed.
 fresh; expect 'no result at all' 1 'did not finish' RESULT=
+described 'a failure' 'Blocking review findings are open, or the review did not finish.'
 fresh; expect 'a result that is not JSON' 1 'did not finish' RESULT='{"verdict":'
 fresh; expect 'a result that is not an object' 1 'did not finish' RESULT='"pass"'
 fresh; expect 'a result for another commit' 1 'is for' RESULT="$(result ".head_sha = \"$OLD\"")"
@@ -107,6 +121,18 @@ fresh; summary "$OLD"; expect 'gate-only still needs a review of this commit' 1 
 
 fresh; expect 'a skip reason passes with nothing graded' 0 'Not graded' SKIP_REASON='Dependabot' RESULT=
 no_write 'a skip writes nothing' 'api'
+described 'a skip' Dependabot
+
+# A hold comes first.
+held() { jq --arg l "$1" '.labels = [{name: "bug"}, {name: $l}]' "$FAKE/pull.json" > "$FAKE/p" && mv "$FAKE/p" "$FAKE/pull.json"; }
+hold=$'do not merge \ndo-not-merge\n'
+fresh; held 'do-not-merge'; expect 'a hold label fails a clean review' 1 'holds this pull request' HOLD_LABELS="$hold" RESULT="$(result)"
+described 'a hold' "On hold: the label 'do-not-merge' is on this pull request."
+fresh; held 'Do Not Merge'; expect 'a hold label also beats a reason to skip' 1 'holds this pull request' HOLD_LABELS="$hold" SKIP_REASON=Dependabot
+fresh; held 'do not merge yet'; expect 'another label is no hold' 0 '' HOLD_LABELS="$hold" RESULT="$(result)"
+fresh; expect 'no labels at all is no hold' 0 '' HOLD_LABELS="$hold" RESULT="$(result)"
+fresh; held 'do-not-merge'; expect 'the hold can be turned off' 0 '' HOLD_LABELS=$'\n' RESULT="$(result)"
+fresh; rm "$FAKE/pull.json"; expect 'labels that cannot be read fail' 1 'could be on hold' HOLD_LABELS="$hold" SKIP_REASON=Dependabot
 
 fresh; expect 'no changed file in the reviewed paths passes, and says so' 0 'No changed file' \
   RESULT="$(result '.nothing_to_review = true | .review_outcome = "skipped" | .review_ran = false | .gate_outcome = "skipped" | .verdict = null')"

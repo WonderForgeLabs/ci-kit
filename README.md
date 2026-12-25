@@ -164,6 +164,9 @@ your repo, replace its two local `uses:` lines with
   your branch rule, not the job. GitHub counts a skipped job as a pass.
 - **Grade again without a new review**: run the workflow by hand with `gate_only`,
   for example after the open findings were filed as issues.
+- **Hold a pull request** with a label: name it in `hold-labels`, and the gate fails
+  while it is there, whatever the review found. For the label to count at once, run the
+  workflow on `labeled` and `unlabeled` for it, as the example does.
 - **Skip on purpose**, for example for Dependabot, with `skip-reason` on the gate.
 - **A pull request that edits the review workflow** is not reviewed by itself:
   claude-code-action refuses to run a workflow that differs from the default
@@ -181,7 +184,7 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 
 ```yaml
 - uses: actions/checkout@<sha> # v7
-- uses: WonderForgeLabs/ci-kit/lint@<sha> # v2.1.0
+- uses: WonderForgeLabs/ci-kit/lint@<sha> # v2.2.0
   with:
     linters: actionlint shellcheck yamllint # default: these, markdownlint and hadolint
     paths: |
@@ -245,7 +248,7 @@ after an update of a wrapped action, run it on that pull request.
 - A released tag never changes. To change behavior, release a new version.
 - A new major version when a repo has to change something to update. A mistake in a
   file that the kit used to ignore, and now refuses, is a fix and not a new major
-  version: 2.1.0 refuses a pattern that ends in `/`, which never matched, and a `docs`
+  version: 2.2.0 refuses a pattern that ends in `/`, which never matched, and a `docs`
   filter with only `!` patterns, which hid every other change.
 - Pin a commit SHA, with the version in a comment.
 - Dependabot opens the update in each repo that uses the kit. It needs a

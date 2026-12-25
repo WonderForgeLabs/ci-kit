@@ -21,7 +21,7 @@ const KINDS = {
     (!path.extname(f) && /^#!.*\b(ba|da|k)?sh\b/.test(firstLine())),
   yamllint: (f) => /\.ya?ml$/.test(f) || /(^|\/)\.yamllint$/.test(f),
   markdownlint: (f) => /\.(md|markdown)$/.test(f),
-  hadolint: (f) => /(^|\/)(Dockerfile|Containerfile)(\.[^/]*)?$|\.(Dockerfile|dockerfile)$/.test(f) && !f.endsWith('.dockerignore')
+  hadolint: (f) => /(^|\/)(Dockerfile|Containerfile)(\.[^/]*)?$|\.(Dockerfile|dockerfile)$/.test(f) && !/\.(dockerignore|md|lock|json|ya?ml|txt)$/.test(f)
 }
 const MARKDOWN = /^\.markdownlint(-cli2)?\.(jsonc|json|yaml|yml|cjs|mjs)$/
 
@@ -55,7 +55,7 @@ function plan({ LINTERS = '', PATHS = '', CONFIG = '' }, cwd = process.cwd()) {
 // A glob for exactly this file. markdownlint-cli2 also has `:<file>`, but the repo's
 // own `ignores` do not count for that form, so it is only for names that need it.
 function literalGlob(file) {
-  return /[*?\\]/.test(file) ? `:${file}` : file.replace(/[[\]{}()!+@|#^$]/g, '\\$&')
+  return /^:|[*?\\]/.test(file) ? `:${file}` : file.replace(/[[\]{}()!+@|#^$]/g, '\\$&')
 }
 
 function hasMarkdownConfig(cwd) {

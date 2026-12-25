@@ -4,7 +4,7 @@
 #
 # Environment: RESULT (JSON), REPO, PR_NUMBER, HEAD_SHA, SKIP_REASON,
 # GITHUB_API_TOKEN, COMMENT_TOKEN, GITHUB_WORKFLOW_REF, and the optional
-# CI_CHECK, FIX_WORKFLOW with DEFAULT_BRANCH, DECISION_LABEL, FOLLOW_UP_LABEL.
+# HOLD_LABELS (one a line), CI_CHECK, FIX_WORKFLOW with DEFAULT_BRANCH, DECISION_LABEL, FOLLOW_UP_LABEL.
 #
 # A comment, label or dispatch that fails is a warning. None changes the decision.
 set -uo pipefail
@@ -14,6 +14,10 @@ marker='<!-- merge-gate-sticky -->'
 api() { GH_TOKEN="$GITHUB_API_TOKEN" gh "$@"; }
 write() { GH_TOKEN="$COMMENT_TOKEN" gh "$@"; }
 field() { jq -r "$1" <<<"$RESULT" 2>/dev/null || true; }
+
+# The commit status's description. The last one written counts.
+status_text() { echo "text=$(printf '%s' "$1" | tr -s '\r\n' '  ')" >> "${GITHUB_OUTPUT:-/dev/null}"; }
+status_text 'Blocking review findings are open, or the review did not finish.'
 
 sticky_id() {
   api api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" 2>/dev/null \
@@ -69,8 +73,21 @@ pass() { # $1 Markdown
   exit 0
 }
 
+# A person's hold comes before everything else, a reason to skip included.
+if [ -n "${HOLD_LABELS:-}" ]; then
+  if ! labels=$(api api "repos/$REPO/pulls/$PR_NUMBER" --jq '.labels[].name'); then
+    fail "This pull request's labels could not be read, so it could be on hold."
+  fi
+  held=$(grep -m 1 -ixFf <(sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' <<<"$HOLD_LABELS") <<<"$labels" || true)
+  if [ -n "$held" ]; then
+    status_text "On hold: the label '$held' is on this pull request."
+    fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
+  fi
+fi
+
 if [ -n "${SKIP_REASON:-}" ]; then
   echo "Not graded: $SKIP_REASON"
+  status_text "$SKIP_REASON"
   exit 0
 fi
 
@@ -83,7 +100,7 @@ fi
 
 if [ "$(field .nothing_to_review)" = true ]; then
   text='No changed file is in the paths that this repo reviews.'
-  echo "text=$text" >> "${GITHUB_OUTPUT:-/dev/null}"
+  status_text "$text"
   pass "$text"
 fi
 
@@ -184,6 +201,7 @@ if [ -n "${FOLLOW_UP_LABEL:-}" ] && [ "$merged" = true ] && [ $((open + docs + m
 fi
 
 if [ "$verdict" = pass ]; then
+  status_text 'Blocking review findings are settled.'
   pass "Every Blocking review finding is fixed here or tracked in a \`pr-feedback\` issue.$note"
 fi
 
