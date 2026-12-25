@@ -43,5 +43,6 @@ check 'no contexts' 1 '' CONTEXTS=$'\n'
 touch "$tmp/deny"; check 'a status that cannot be published fails' 1 'q:review=success'; rm "$tmp/deny"
 rm "$tmp/statuses"; check 'statuses that cannot be read' 1 'q:review=failure'
 rm "$tmp/head"; check 'a pull request that cannot be read' 1 'q:review=failure'
+grep -q 'description=Could not read the head of #7' "$tmp/writes" || { echo 'FAIL: the status does not say why'; fail=1; }
 check 'not in a queue' 1 '' QUEUE_SHA=
 exit "$fail"

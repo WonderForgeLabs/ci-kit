@@ -26,15 +26,21 @@ function setup({ IMAGE = '', CONFIG = '', GITHUB_ACTOR: actor = '', GITHUB_REPOS
   }
   const withDefaults = Object.fromEntries(Object.entries(steps).map(([n, s]) => [n, { ...s, defaults: defaults[n] }]))
   const options = config.read(CONFIG, withDefaults)
+  const { login } = options
   // The token goes to GitHub's own registry and to no other.
-  return { image, ghcr: options.login.registry === GHCR, ...options }
+  const ghcr = login.registry === GHCR
+  // login-action needs no password for ECR: it uses the AWS credentials in the
+  // environment. For any other registry, a step before this one can have signed in.
+  const ecr = login.ecr === 'true' || (login.ecr !== 'false' && /\.dkr[.-]ecr(-fips)?\.[a-z0-9-]+\.(amazonaws\.com(\.cn)?|on\.aws)$/.test(login.registry))
+  return { image, ghcr, 'sign-in': Boolean(ghcr || ecr || login.password || login['registry-auth']), ...options }
 }
 
 module.exports = async ({ core }) => {
   try {
-    const { image, ghcr, ...options } = setup(process.env)
+    const { image, ghcr, 'sign-in': signIn, ...options } = setup(process.env)
     core.setOutput('image', image)
     core.setOutput('ghcr', String(ghcr))
+    core.setOutput('sign-in', String(signIn))
     for (const [name, values] of Object.entries(options)) core.setOutput(name, JSON.stringify(values))
   } catch (e) {
     core.setFailed(`image: ${e.message}`)
