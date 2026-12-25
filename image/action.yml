@@ -45,6 +45,7 @@ runs:
         KIT: ${{ steps.kit.outputs.path }}
         IMAGE: ${{ inputs.image }}
         CONFIG: ${{ inputs.config }}
+        PUSH: ${{ inputs.push }}
       with:
         script: await require(`${process.env.KIT}/setup.js`)({ core })
     - name: Set up Buildx
@@ -68,7 +69,7 @@ runs:
         # end bind
     - name: Sign in to the registry
       # Also without a push: the base image can be private.
-      if: inputs.push == 'true' || steps.config.outputs.ghcr == 'true' || fromJSON(steps.config.outputs.login).password != ''
+      if: steps.config.outputs.sign-in == 'true'
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         # bind login

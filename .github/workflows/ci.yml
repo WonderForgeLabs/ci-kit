@@ -54,7 +54,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tools/bind.js --check
 
-  # The actions that publish run for real here, but reach no registry.
+  # The actions that publish run for real here, but publish to no registry.
   publish:
     needs: lanes
     if: fromJSON(needs.lanes.outputs.lanes).kit

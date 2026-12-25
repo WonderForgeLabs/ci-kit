@@ -29,6 +29,7 @@ job names, and the required check names that rulesets pin, do not change.
 | `image` | Builds a container image and pushes it with its tags. |
 | `npm-publish` | Builds an npm package and publishes it. |
 | `nuget-publish` | Packs .NET projects and publishes the packages. |
+| `carry-status` | In a merge queue, publishes a pull request's statuses on the queue's commit. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
 Each script has a test file beside it. The tests run in this repo's CI.
@@ -174,8 +175,23 @@ your repo, replace its two local `uses:` lines with
   default branch, which does review it.
 - **A pull request from a fork** is refused unless you set `allow-forks`, because a
   run by hand has your secrets.
-- **With a merge queue**, publish the status for the queue's commit too, from the
-  pull request's own status. Do not use `skip-reason` there: it checks nothing.
+- **With a merge queue**, publish the status for the queue's commit too, as below. Keep
+  "Only merge non-failing pull requests" on in the queue, or it fails. It copies the
+  status once, so take a pull request out of the queue to hold it. Do not use
+  `skip-reason` there: it checks nothing.
+
+```yaml
+on:
+  merge_group:
+jobs:
+  review-status:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: WonderForgeLabs/ci-kit/carry-status@<sha> # v2.4.0
+```
 
 The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 [Claude GitHub App](https://github.com/apps/claude) on the repo.
@@ -228,9 +244,9 @@ steps:
 ```
 
 - **`image`** tags with `sha-<short sha>`, with the version on a `v*` tag, and with
-  `latest` on a push to the default branch. Set `tags` under `metadata` for others. The
-  other steps are `login`, `buildx` and `build`, each with the options of its Docker
-  action. The build context is the checkout.
+  `latest` on a push to the default branch. `tags` under `metadata`
+  replaces all three. The other steps are `login`, `buildx` and `build`, each with the
+  options of its Docker action. The build context is the checkout.
 - **`npm-publish`** takes a `directory`. **`nuget-publish`** takes `projects`, one a line.
   Both take the version from a tag such as `v1.2.3`, or else from the package itself,
   publish to GitHub Packages, and leave a version alone that is already there. An npm
