@@ -4,12 +4,18 @@ description: In a merge queue, publish a pull request's commit statuses on the q
 # review's: the queue makes a new commit, which has none. Run it on `merge_group`, in
 # a job with `statuses: write` and `pull-requests: read`.
 #
-# The queue must have "Only merge non-failing pull requests" on. The action fails when a
-# ruleset turns that off.
+# The queue must have "Only merge non-failing pull requests" on. The action fails when
+# it is off, or cannot be read.
 inputs:
   contexts:
     description: The commit statuses to carry, one a line
     default: claude-review
+  queue-checked:
+    description: |
+      true when you made sure yourself that the queue has "Only merge non-failing pull
+      requests" on. Only for a queue that a classic branch protection rule sets: this
+      action cannot read that one, and fails.
+    default: 'false'
   github-token:
     description: Reads the pull request and publishes the statuses
     default: ${{ github.token }}
@@ -21,6 +27,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         CONTEXTS: ${{ inputs.contexts }}
+        QUEUE_CHECKED: ${{ inputs.queue-checked }}
         REPO: ${{ github.repository }}
         QUEUE_REF: ${{ github.event.merge_group.head_ref }}
         QUEUE_SHA: ${{ github.event.merge_group.head_sha }}

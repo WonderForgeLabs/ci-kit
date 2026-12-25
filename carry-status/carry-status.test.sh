@@ -45,8 +45,11 @@ check 'no contexts' 1 '' CONTEXTS=$'\n'
 printf 'ALLGREEN\nHEADGREEN\n' > "$tmp/strategy"
 check 'a queue that merges failing pull requests' 1 'q:review=failure'
 rm "$tmp/strategy"; check 'a queue whose settings cannot be read' 1 'q:review=failure'
-: > "$tmp/strategy"; check 'a queue that no ruleset sets' 0 'q:review=success'
-grep -q '^::warning::No ruleset' "$tmp/out" || { echo 'FAIL: no warning'; fail=1; }
+echo null > "$tmp/strategy"; check 'a queue that does not say' 1 'q:review=failure'
+: > "$tmp/strategy"; check 'a queue that no ruleset sets' 1 'q:review=failure'
+check 'and that a person checked' 0 'q:review=success' QUEUE_CHECKED=true
+echo HEADGREEN > "$tmp/strategy"; check 'which does not count for one that can be read' 1 'q:review=failure' QUEUE_CHECKED=true
+echo ALLGREEN > "$tmp/strategy"
 touch "$tmp/deny"; check 'a status that cannot be published fails' 1 'q:review=success'; rm "$tmp/deny"
 rm "$tmp/statuses"; check 'statuses that cannot be read' 1 'q:review=failure'
 rm "$tmp/head"; check 'a pull request that cannot be read' 1 'q:review=failure'

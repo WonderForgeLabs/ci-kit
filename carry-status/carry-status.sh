@@ -27,7 +27,7 @@ if [ -z "$why" ]; then
     why="Could not read the queue's settings."
   elif [ -z "$strategies" ]; then
     # Such as a queue from a classic branch protection rule, which only an admin can read.
-    echo "::warning::No ruleset sets this queue, so its settings cannot be checked. \"Only merge non-failing pull requests\" must be on."
+    [ "${QUEUE_CHECKED:-}" = true ] || why='No ruleset sets this queue. See the input queue-checked of carry-status.'
   elif grep -qvx ALLGREEN <<<"$strategies"; then
     why='Turn on "Only merge non-failing pull requests" in the queue.'
   fi
