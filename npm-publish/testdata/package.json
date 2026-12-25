@@ -1,0 +1,7 @@
+{
+  "name": "@wonderforgelabs/ci-kit-test",
+  "version": "1.2.3",
+  "description": "Packed by the CI of ci-kit, to test the npm-publish action. Never published.",
+  "scripts": {"build": "echo built > built.txt"},
+  "files": ["built.txt"]
+}

@@ -36,8 +36,8 @@ test('linters and paths narrow it', () => {
 test("the repo's own markdown config replaces the kit's", () => {
   assert.equal(at().markdown.config.MD013, false)
   assert.deepEqual(at().markdown.globs, ['README.md', 'vendor/x.md'])
-  write('a (b) [c].md'); write('d*.md'); git('add', '-A')
-  assert.deepEqual(at({ PATHS: '*.md\n!README.md' }).markdown.globs, ['a \\(b\\) \\[c\\].md', ':d*.md'])
+  write('a (b) [c].md'); write('d*.md'); write(':n.md'); git('add', '-A')
+  assert.deepEqual(at({ PATHS: '*.md\n!README.md' }).markdown.globs, ['::n.md', 'a \\(b\\) \\[c\\].md', ':d*.md'])
   write('.markdownlint-cli2.jsonc', '{}')
   assert.equal(at().markdown.config, undefined)
 })

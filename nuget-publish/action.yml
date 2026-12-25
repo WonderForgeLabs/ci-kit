@@ -1,0 +1,66 @@
+name: ci-kit nuget-publish
+description: Pack .NET projects and publish the packages, unless that version is already there.
+# Check out first. To publish to GitHub Packages, the job needs `packages: write`.
+inputs:
+  projects:
+    description: The projects or directories to pack, one a line
+    required: true
+  version:
+    description: The version to publish. Empty takes it from a tag such as v1.2.3, or else from the project.
+    default: ''
+  source:
+    description: The NuGet source to push to. Empty is GitHub Packages of this repo's owner.
+    default: ''
+  token:
+    description: The API key of the source. Empty is the job's own token, for GitHub Packages only.
+    default: ''
+  config:
+    description: |
+      YAML with the options for each step: `dotnet` (actions/setup-dotnet, by its own
+      names), and `args` under `pack` (dotnet pack) and `push` (dotnet nuget push).
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Find the kit
+      id: kit
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Read the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.kit.outputs.path }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: |
+          require(`${process.env.KIT}/../lib/outputs.js`)({ core, dir: process.env.KIT })
+    - name: Set up .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        # bind dotnet
+        architecture: ${{ fromJSON(steps.config.outputs.dotnet)['architecture'] }}
+        cache: ${{ fromJSON(steps.config.outputs.dotnet)['cache'] }}
+        cache-dependency-path: ${{ fromJSON(steps.config.outputs.dotnet)['cache-dependency-path'] }}
+        check-latest: ${{ fromJSON(steps.config.outputs.dotnet)['check-latest'] }}
+        config-file: ${{ fromJSON(steps.config.outputs.dotnet)['config-file'] }}
+        dotnet-channel: ${{ fromJSON(steps.config.outputs.dotnet)['dotnet-channel'] }}
+        dotnet-quality: ${{ fromJSON(steps.config.outputs.dotnet)['dotnet-quality'] }}
+        dotnet-version: ${{ fromJSON(steps.config.outputs.dotnet)['dotnet-version'] }}
+        global-json-file: ${{ fromJSON(steps.config.outputs.dotnet)['global-json-file'] }}
+        owner: ${{ fromJSON(steps.config.outputs.dotnet)['owner'] }}
+        skip-lts-prepass: ${{ fromJSON(steps.config.outputs.dotnet)['skip-lts-prepass'] }}
+        source-url: ${{ fromJSON(steps.config.outputs.dotnet)['source-url'] }}
+        workloads: ${{ fromJSON(steps.config.outputs.dotnet)['workloads'] }}
+        # end bind
+    - name: Publish
+      shell: bash
+      env:
+        PROJECTS: ${{ inputs.projects }}
+        VERSION: ${{ inputs.version }}
+        SOURCE: ${{ inputs.source }}
+        TOKEN: ${{ inputs.token }}
+        JOB_TOKEN: ${{ github.token }}
+        PACK_ARGS: ${{ fromJSON(steps.config.outputs.pack).args }}
+        PUSH_ARGS: ${{ fromJSON(steps.config.outputs.push).args }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'

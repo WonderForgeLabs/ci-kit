@@ -54,10 +54,60 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tools/bind.js --check
 
+  # The actions that publish run for real here, but reach no registry.
+  publish:
+    needs: lanes
+    if: fromJSON(needs.lanes.outputs.lanes).kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: image
+        uses: ./image
+        with:
+          image: ci-kit-test
+          push: false
+          config: |
+            metadata:
+              labels: from=metadata
+            build:
+              context: image/testdata
+              build-args: TEXT=from build-args
+              labels: from2=build
+              load: true
+      - name: Check the image
+        env:
+          TAGS: ${{ steps.image.outputs.tags }}
+        run: |
+          set -euo pipefail
+          echo "$TAGS"
+          grep -qE '^ghcr\.io/[a-z0-9-]+/ci-kit-test:sha-[0-9a-f]{7}$' <<<"$TAGS"
+          docker image inspect "$(head -n 1 <<<"$TAGS")" --format '{{json .Config.Labels}}' \
+            | jq -e '.text == "from build-args" and .from == "metadata" and .from2 == "build"'
+      - uses: ./npm-publish
+        with:
+          directory: npm-publish/testdata
+          config: |
+            node:
+              node-version: 24
+            publish:
+              args: --dry-run
+      - run: test -f npm-publish/testdata/built.txt
+      - run: mkdir "$RUNNER_TEMP/feed"
+      - uses: ./nuget-publish
+        with:
+          projects: nuget-publish/testdata/Pkg
+          version: 4.5.6
+          source: ${{ runner.temp }}/feed
+          config: |
+            dotnet:
+              dotnet-version: 10.0.x
+      - run: test -f "$RUNNER_TEMP/feed/CiKit.Test.4.5.6.nupkg"
+
   # The gate is ci-kit's own gate-assert, so every PR here runs it for real.
   gate:
     name: CI Gate
-    needs: [lanes, test]
+    needs: [lanes, test, publish]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -74,3 +124,4 @@ jobs:
           checks: |
             true ${{ needs.lanes.result }} Select lanes
             ${{ fromJSON(steps.lanes.outputs.lanes).kit }} ${{ needs.test.result }} Tests and lint
+            ${{ fromJSON(steps.lanes.outputs.lanes).kit }} ${{ needs.publish.result }} Publishing

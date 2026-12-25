@@ -1,0 +1,66 @@
+name: ci-kit npm-publish
+description: Build an npm package and publish it, unless that version is already there.
+# Check out first. To publish to GitHub Packages, the job needs `packages: write`.
+inputs:
+  directory:
+    description: The package's directory
+    default: .
+  version:
+    description: The version to publish. Empty takes it from a tag such as v1.2.3, or else from the package.json.
+    default: ''
+  registry:
+    description: The registry to publish to
+    default: https://npm.pkg.github.com
+  token:
+    description: Signs in to the registry. Empty is the job's own token, for GitHub Packages only.
+    default: ''
+  config:
+    description: |
+      YAML with the options for each step: `node` (actions/setup-node, by its own
+      names), and `args` under `install` (npm ci) and `publish` (npm publish).
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Find the kit
+      id: kit
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Read the config
+      id: config
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        KIT: ${{ steps.kit.outputs.path }}
+        CONFIG: ${{ inputs.config }}
+      with:
+        script: |
+          require(`${process.env.KIT}/../lib/outputs.js`)({ core, dir: process.env.KIT })
+    - name: Set up Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        # bind node
+        allow-alpha: ${{ fromJSON(steps.config.outputs.node)['allow-alpha'] }}
+        architecture: ${{ fromJSON(steps.config.outputs.node)['architecture'] }}
+        cache: ${{ fromJSON(steps.config.outputs.node)['cache'] }}
+        cache-dependency-path: ${{ fromJSON(steps.config.outputs.node)['cache-dependency-path'] }}
+        check-latest: ${{ fromJSON(steps.config.outputs.node)['check-latest'] }}
+        mirror: ${{ fromJSON(steps.config.outputs.node)['mirror'] }}
+        mirror-token: ${{ fromJSON(steps.config.outputs.node)['mirror-token'] }}
+        node-version: ${{ fromJSON(steps.config.outputs.node)['node-version'] }}
+        node-version-file: ${{ fromJSON(steps.config.outputs.node)['node-version-file'] }}
+        package-manager-cache: ${{ fromJSON(steps.config.outputs.node)['package-manager-cache'] }}
+        scope: ${{ fromJSON(steps.config.outputs.node)['scope'] }}
+        token: ${{ fromJSON(steps.config.outputs.node)['token'] || github.server_url == 'https://github.com' && github.token || '' }}
+        # end bind
+        registry-url: ${{ inputs.registry }}
+    - name: Publish
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        VERSION: ${{ inputs.version }}
+        REGISTRY: ${{ inputs.registry }}
+        TOKEN: ${{ inputs.token }}
+        JOB_TOKEN: ${{ github.token }}
+        INSTALL_ARGS: ${{ fromJSON(steps.config.outputs.install).args }}
+        PUBLISH_ARGS: ${{ fromJSON(steps.config.outputs.publish).args }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'

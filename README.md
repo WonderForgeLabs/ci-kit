@@ -26,6 +26,9 @@ job names, and the required check names that rulesets pin, do not change.
 | `claude-review` | Reviews a pull request with Claude and classifies the findings. |
 | `claude-review-gate` | Passes or fails the pull request on those findings, as a commit status. |
 | `lint` | Runs actionlint, shellcheck, yamllint, markdownlint and hadolint. |
+| `image` | Builds a container image and pushes it with its tags. |
+| `npm-publish` | Builds an npm package and publishes it. |
+| `nuget-publish` | Packs .NET projects and publishes the packages. |
 | `review-summary-for-sha` | Finds the `claude[bot]` review summary stamped for one commit. |
 
 Each script has a test file beside it. The tests run in this repo's CI.
@@ -193,7 +196,8 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 
 - **Your repo's own config file wins.** When the root has a `.yamllint`,
   `.markdownlint.jsonc`, `.markdownlint-cli2.jsonc`, `.shellcheckrc`, `.hadolint.yaml`
-  or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules.
+  or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules. The
+  other names that a linter knows, such as `.yamllint.yml`, count too.
   Without one, the kit's rules in [`lint/defaults`](lint/defaults) count for yamllint
   and markdownlint, and the linter's own defaults for the others. A `globs` in your
   `.markdownlint-cli2.jsonc` also replaces the files that markdownlint gets.
@@ -203,6 +207,37 @@ The review needs the secret `CLAUDE_CODE_OAUTH_TOKEN`, and the
 - `config` takes `args`, the linter's own flags, for each linter but markdownlint. That
   one has its config file.
 - The runner needs Linux and, for yamllint, `python3` with `pip`.
+
+## Images and packages
+
+```yaml
+permissions:
+  contents: read
+  packages: write
+steps:
+  - uses: actions/checkout@<sha> # v7
+  - uses: WonderForgeLabs/ci-kit/image@<sha> # v2.3.0
+    with:
+      image: forge-api # ghcr.io/<owner>/forge-api
+      push: ${{ github.event_name != 'pull_request' }}
+      config: |
+        build:
+          file: src/api/Dockerfile
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+```
+
+- **`image`** tags with `sha-<short sha>`, with the version on a `v*` tag, and with
+  `latest` on a push to the default branch. Set `tags` under `metadata` for others. The
+  other steps are `login`, `buildx` and `build`, each with the options of its Docker
+  action. The build context is the checkout.
+- **`npm-publish`** takes a `directory`. **`nuget-publish`** takes `projects`, one a line.
+  Both take the version from a tag such as `v1.2.3`, or else from the package itself,
+  publish to GitHub Packages, and leave a version alone that is already there. An npm
+  prerelease gets the tag `next`, unless `args` names another. With no
+  `package-lock.json`, `npm-publish` installs nothing: do that in a step before it. The
+  job's own token goes to GitHub Packages only; give a `token` for another registry.
+- To build only what a change touches, put `select-lanes` in front.
 
 ## Wrapped actions
 

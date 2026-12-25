@@ -10,6 +10,46 @@
     },
     "expressions": {}
   },
+  "actions/setup-dotnet": {
+    "sha": "0f4a354dd5547a28c70b7853dbd95d5b67886e73",
+    "inputs": {
+      "architecture": "",
+      "cache": "false",
+      "cache-dependency-path": "",
+      "check-latest": "",
+      "config-file": "",
+      "dotnet-channel": "",
+      "dotnet-quality": "",
+      "dotnet-version": "",
+      "global-json-file": "",
+      "owner": "",
+      "skip-lts-prepass": "false",
+      "source-url": "",
+      "workloads": ""
+    },
+    "expressions": {}
+  },
+  "actions/setup-node": {
+    "sha": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "inputs": {
+      "allow-alpha": "false",
+      "architecture": "",
+      "cache": "",
+      "cache-dependency-path": "",
+      "check-latest": "false",
+      "mirror": "",
+      "mirror-token": "",
+      "node-version": "",
+      "node-version-file": "",
+      "package-manager-cache": "true",
+      "registry-url": "",
+      "scope": "",
+      "token": ""
+    },
+    "expressions": {
+      "token": "github.server_url == 'https://github.com' && github.token || ''"
+    }
+  },
   "anthropics/claude-code-action": {
     "sha": "bbf0250c9672175517039bce8e01e0ec1dfc7b23",
     "inputs": {
@@ -54,6 +94,99 @@
       "use_foundry": "false",
       "use_sticky_comment": "false",
       "use_vertex": "false"
+    },
+    "expressions": {}
+  },
+  "docker/build-push-action": {
+    "sha": "c3c9e263c25d99ce0380d002d59b67737d91b0dc",
+    "inputs": {
+      "add-hosts": "",
+      "allow": "",
+      "annotations": "",
+      "attests": "",
+      "build-args": "",
+      "build-contexts": "",
+      "builder": "",
+      "cache-from": "",
+      "cache-to": "",
+      "call": "",
+      "cgroup-parent": "",
+      "context": "",
+      "file": "",
+      "github-token": "",
+      "labels": "",
+      "load": "false",
+      "network": "",
+      "no-cache": "false",
+      "no-cache-filters": "",
+      "outputs": "",
+      "platforms": "",
+      "provenance": "",
+      "pull": "false",
+      "push": "false",
+      "sbom": "",
+      "secret-envs": "",
+      "secret-files": "",
+      "secrets": "",
+      "shm-size": "",
+      "ssh": "",
+      "tags": "",
+      "target": "",
+      "ulimit": ""
+    },
+    "expressions": {
+      "github-token": "github.token"
+    }
+  },
+  "docker/login-action": {
+    "sha": "8aa5831fb8d48d8f76594c7ddde61ae58019f550",
+    "inputs": {
+      "ecr": "",
+      "logout": "true",
+      "password": "",
+      "registry": "",
+      "registry-auth": "",
+      "scope": "",
+      "username": ""
+    },
+    "expressions": {}
+  },
+  "docker/metadata-action": {
+    "sha": "dc802804100637a589fabce1cb79ff13a1411302",
+    "inputs": {
+      "annotations": "",
+      "bake-target": "",
+      "context": "workflow",
+      "flavor": "",
+      "github-token": "",
+      "images": "",
+      "labels": "",
+      "sep-annotations": "",
+      "sep-labels": "",
+      "sep-tags": "",
+      "tags": ""
+    },
+    "expressions": {
+      "github-token": "github.token"
+    }
+  },
+  "docker/setup-buildx-action": {
+    "sha": "f87e5991a6d7451dcb8d9637bfbc97413f497069",
+    "inputs": {
+      "append": "",
+      "buildkitd-config": "",
+      "buildkitd-config-inline": "",
+      "buildkitd-flags": "",
+      "cache-binary": "true",
+      "cleanup": "true",
+      "driver": "docker-container",
+      "driver-opts": "",
+      "endpoint": "",
+      "keep-state": "false",
+      "name": "",
+      "platforms": "",
+      "use": "true",
+      "version": ""
     },
     "expressions": {}
   }
