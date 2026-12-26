@@ -40,13 +40,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
           git commit -am "$title"
-          if git fetch --depth 1 origin "$BRANCH"; then
-            if [ "$(git log -1 --format=%ae FETCH_HEAD)" != "$(git config user.email)" ]; then
+          # Empty when there is no such branch. An error stops the job.
+          theirs=$(git ls-remote --heads origin "$BRANCH" | cut -f 1)
+          if [ -n "$theirs" ]; then
+            git fetch --depth 1 origin "$theirs"
+            if [ "$(git log -1 --format=%ae "$theirs")" != "$(git config user.email)" ]; then
               echo "::warning::Somebody added a commit to $BRANCH, so this leaves it as it is."
               exit 0
             fi
           fi
-          git push --force origin "$BRANCH"
+          git push --force-with-lease="$BRANCH:$theirs" origin "$BRANCH"
           body="$RUNNER_TEMP/body.md"
           printf '%s\n' "$changes" "" \
             "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`, which is a new major version when a linter has one." \
