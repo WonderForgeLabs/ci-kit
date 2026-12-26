@@ -49,7 +49,10 @@ jobs:
               exit 0
             fi
           fi
-          git push --force-with-lease="$BRANCH:$theirs" origin "$BRANCH"
+          # A push of the same files would only ask for a new approval of the checks.
+          if [ -z "$theirs" ] || ! git diff --quiet "$theirs" HEAD; then
+            git push --force-with-lease="$BRANCH:$theirs" origin "$BRANCH"
+          fi
           body="$RUNNER_TEMP/body.md"
           printf '%s\n' "$changes" "" \
             "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`, which is a new major version when a linter has one." \
