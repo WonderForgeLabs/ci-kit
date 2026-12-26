@@ -301,7 +301,9 @@ jobs:
   or `.github/actionlint.yaml`, that linter reads it and none of the kit's rules. The
   other names that a linter knows, such as `.yamllint.yml`, count too.
   Without one, the kit's rules in [`lint/defaults`](lint/defaults) count for yamllint
-  and markdownlint, and the linter's own defaults for the others. A `globs` in your
+  and markdownlint, and the linter's own defaults for the others. shellcheck always
+  gets `-x`, so it reads a file that a script sources, also one outside `paths`, and
+  doesn't report SC1091 for it. A `globs` in your
   `.markdownlint-cli2.jsonc` also replaces the files that markdownlint gets.
 - It lints the files that git tracks. A linter with no file to lint is skipped.
 - Every linter runs, also after one has failed. The last step names those that failed.

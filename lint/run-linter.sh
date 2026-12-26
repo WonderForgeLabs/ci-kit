@@ -85,7 +85,7 @@ jobs=$(nproc)
 found=$(mktemp -d "$RUNNER_TEMP/$linter.XXXXXX")
 code=0
 # shellcheck disable=SC2016 # The batch's own shell expands these.
-xargs -0 -r -P "$jobs" -n "$batch" bash -c '"${@:2}" >"$1/$$" 2>&1' batch "$found" \
+xargs -0 -r -P "$jobs" -n "$batch" bash -c '"${@:2}" >"$(mktemp "$1/XXXXXX")" 2>&1' batch "$found" \
   "${run[@]}" "${args[@]}" <"$files" || code=$?
 find "$found" -type f -exec cat {} +
 exit "$code"
