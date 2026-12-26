@@ -157,5 +157,26 @@ fresh; sticky; echo '{"check_runs":[{"id":1,"status":"completed","conclusion":"s
 expect 'a pass says that CI is red' 0 'is red for this commit' CI_CHECK='CI Gate' RESULT="$(result)"
 fresh; sticky; expect 'a pass says that CI could not be read' 0 'could not be read' CI_CHECK='CI Gate' RESULT="$(result)"
 
+# publish.sh: the status, and a hold that came after the decision.
+publish() { # $1 name, $2 exit status, $3 the state, $4 text in the write, then VAR=value...
+  local name="$1" want="$2" state="$3" text="$4" out got
+  shift 4
+  out=$(env REPO=o/r PR_NUMBER=5 HEAD_SHA="$SHA" CONTEXT=claude-review RUN_URL=https://run GH_TOKEN=api "$@" "$here/publish.sh" 2>&1)
+  got=$?
+  if [ "$got" -eq "$want" ] && grep -F -- "statuses/$SHA -f state=$state " "$FAKE/writes" | grep -F -- "$text" >/dev/null; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s: exit %s, want %s\n%s\n%s\n' "$name" "$got" "$want" "$out" "$(cat "$FAKE/writes")"
+  fi
+}
+fresh; publish 'a pass is published' 0 success 'description=settled' PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; publish 'a pass with no hold labels reads none' 0 success '' PASSED=true TEXT=settled
+fresh; publish 'a failure is published' 1 failure 'description=open' PASSED=false TEXT=open HOLD_LABELS="$hold"
+fresh; publish 'no decision is a failure' 1 failure 'did not run' HOLD_LABELS="$hold"
+fresh; held 'do-not-merge'; publish 'a hold that came after the decision wins' 1 failure "On hold: the label 'do-not-merge'" PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; rm "$FAKE/pull.json"; publish 'labels that cannot be read again fail' 1 failure 'could be on hold' PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; touch "$FAKE/deny-writes"; publish 'a status that cannot be published fails' 1 success '' PASSED=true TEXT=settled
+
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

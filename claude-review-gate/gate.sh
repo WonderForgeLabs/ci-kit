@@ -74,16 +74,17 @@ pass() { # $1 Markdown
 }
 
 # A person's hold comes before everything else, a reason to skip included.
-if [ -n "${HOLD_LABELS:-}" ]; then
-  if ! labels=$(api api "repos/$REPO/pulls/$PR_NUMBER" --jq '.labels[].name'); then
-    fail "This pull request's labels could not be read, so it could be on hold."
-  fi
-  held=$(grep -m 1 -ixFf <(sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' <<<"$HOLD_LABELS") <<<"$labels" || true)
-  if [ -n "$held" ]; then
+# publish.sh reads the labels again, for one that comes while this runs.
+hold=0
+held=$(GH_TOKEN="$GITHUB_API_TOKEN" "$here/hold.sh") || hold=$?
+case "$hold" in
+  0)
     status_text "On hold: the label '$held' is on this pull request."
     fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
-  fi
-fi
+    ;;
+  1) ;;
+  *) fail "This pull request's labels could not be read, so it could be on hold." ;;
+esac
 
 if [ -n "${SKIP_REASON:-}" ]; then
   echo "Not graded: $SKIP_REASON"
