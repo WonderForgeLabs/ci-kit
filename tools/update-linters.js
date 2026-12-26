@@ -1,19 +1,35 @@
 #!/usr/bin/env node
 // Moves each linter in lint/tools.txt to its newest release, with the SHA-256 of what
-// GitHub serves now, and VERSION to the next minor version. Dependabot cannot read that
-// file. Prints one line for each update, and nothing when all of them are current.
+// GitHub serves now, and VERSION to the kit's next version. Dependabot cannot read
+// tools.txt. Prints one line for each update, and nothing when all of them are current.
 'use strict'
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { get } = require('./bind.js')
 
-const newer = (a, b) => a.localeCompare(b, 'en', { numeric: true }) > 0
+// Whether version `a` is newer than `b`: 1.10 is newer than 1.9, and 1.10.0 is not newer than 1.10.
+function newer(a, b) {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number))
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0)
+  }
+  return false
+}
+
+// The kit's version after `text`. A linter's new major version can bring rules that fail
+// a repo, so it makes a new major version of the kit too.
+function nextVersion(text, major) {
+  const now = text.match(/^(\d+)\.(\d+)\.\d+\s*$/)
+  if (!now) throw new Error(`VERSION is not X.Y.Z: ${text.trim()}`)
+  return major ? `${Number(now[1]) + 1}.0.0\n` : `${now[1]}.${Number(now[2]) + 1}.0\n`
+}
 
 // The new text of tools.txt, and what changed. fetchIt(url) answers as fetch does.
 async function update(text, fetchIt = get) {
   const latest = {}
   const changes = new Set()
+  let major = false
   const lines = []
   for (const line of text.split('\n')) {
     const [, tool, machine, repo, version] =
@@ -33,12 +49,13 @@ async function update(text, fetchIt = get) {
       lines.push(line)
       continue
     }
-    const url = line.split(' ')[3].replaceAll(version, latest[repo])
+    const url = line.split(' ')[3].split(version).join(latest[repo])
     const body = Buffer.from(await (await ok(url, fetchIt)).arrayBuffer())
     lines.push(`${tool} ${machine} ${crypto.createHash('sha256').update(body).digest('hex')} ${url}`)
+    major ||= version.split('.')[0] !== latest[repo].split('.')[0]
     changes.add(`${tool} ${version} to ${latest[repo]}`)
   }
-  return { text: lines.join('\n'), changes: [...changes] }
+  return { text: lines.join('\n'), changes: [...changes], major }
 }
 
 async function ok(url, fetchIt) {
@@ -50,13 +67,14 @@ async function ok(url, fetchIt) {
 async function main() {
   const root = path.join(__dirname, '..')
   const file = path.join(root, 'lint/tools.txt')
-  const { text, changes } = await update(fs.readFileSync(file, 'utf8'))
+  const { text, changes, major } = await update(fs.readFileSync(file, 'utf8'))
   if (!changes.length) return
+  const versionFile = path.join(root, 'VERSION')
+  const version = nextVersion(fs.readFileSync(versionFile, 'utf8'), major)
   fs.writeFileSync(file, text)
-  const [major, minor] = fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim().split('.')
-  fs.writeFileSync(path.join(root, 'VERSION'), `${major}.${Number(minor) + 1}.0\n`)
+  fs.writeFileSync(versionFile, version)
   console.log(changes.join('\n'))
 }
 
-module.exports = { update }
+module.exports = { update, nextVersion }
 if (require.main === module) main().catch((error) => { console.error(`::error::${error.message}`); process.exit(1) })

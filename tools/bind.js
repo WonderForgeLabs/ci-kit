@@ -28,9 +28,9 @@ function write(file, text) {
 }
 
 // GET with up to three more tries, because one HTTP 503 of GitHub must not fail CI.
-async function get(url, fetchIt = fetch, wait = 2000) {
+async function get(url, fetchIt = fetch, wait = 2000, headers = {}) {
   for (let tries = 1; ; tries++) {
-    const res = await fetchIt(url, { signal: AbortSignal.timeout(20000) }).catch(error => ({ status: 0, error }))
+    const res = await fetchIt(url, { headers, signal: AbortSignal.timeout(20000) }).catch(error => ({ status: 0, error }))
     if (tries === 4 || (res.status !== 0 && res.status !== 429 && res.status < 500)) {
       if (res.error) throw res.error
       return res
@@ -39,12 +39,21 @@ async function get(url, fetchIt = fetch, wait = 2000) {
   }
 }
 
-async function inputsOf(action, sha) {
+// The inputs in the action.yml of that commit. raw.githubusercontent.com can answer
+// HTTP 503 for minutes, so GitHub's API is asked too before this fails.
+async function inputsOf(action, sha, getIt = get) {
+  const token = process.env.GH_TOKEN
   for (const name of ['action.yml', 'action.yaml']) {
     const url = `https://raw.githubusercontent.com/${action}/${sha}/${name}`
-    const res = await get(url)
+    let res = await getIt(url).catch((error) => ({ status: error.message }))
+    if (!res.ok && res.status !== 404) {
+      console.log(`${url} answered ${res.status}. Asking the API.`)
+      res = await getIt(`https://api.github.com/repos/${action}/contents/${name}?ref=${sha}`, undefined, undefined, {
+        accept: 'application/vnd.github.raw+json', ...(token && { authorization: `Bearer ${token}` }),
+      })
+    }
     if (res.ok) return yaml.load(await res.text()).inputs ?? {}
-    if (res.status !== 404) throw new Error(`${url} answered HTTP ${res.status}`)
+    if (res.status !== 404) throw new Error(`${name} of ${action}@${sha}: HTTP ${res.status}`)
   }
   throw new Error(`${action}@${sha} has no action.yml`)
 }
@@ -118,4 +127,4 @@ async function main() {
   console.log(changed.length ? `Wrote ${changed.join(', ')}` : 'Up to date')
 }
 if (require.main === module) main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1) })
-module.exports = { bind, get }
+module.exports = { bind, get, inputsOf }

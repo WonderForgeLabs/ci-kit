@@ -37,22 +37,23 @@ jobs:
             exit 0
           fi
           title="deps: Update $(paste -sd , <<<"$changes" | sed 's/,/, /g')"
-          # The same update is already waiting.
-          open=$(gh pr list --head "$BRANCH" --state open --json number,title --jq '.[0] // empty')
-          if [ "$(jq -r '.title // empty' <<<"$open")" = "$title" ]; then
-            echo "#$(jq -r .number <<<"$open") has this update."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
           git commit -am "$title"
-          git push --force origin "$BRANCH"
-          if [ -n "$open" ]; then
-            gh pr edit "$(jq -r .number <<<"$open")" --title "$title"
-            exit 0
+          # The same update of the same files is already waiting.
+          if git fetch --depth 1 origin "$BRANCH" && git diff --quiet FETCH_HEAD HEAD; then
+            echo "The branch $BRANCH has this update."
+          else
+            git push --force origin "$BRANCH"
           fi
+          body="$RUNNER_TEMP/body.md"
           printf '%s\n' "$changes" "" \
-            "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`." \
-            "" "To start the checks, press \"Approve workflows to run\"." \
-            | gh pr create --head "$BRANCH" --title "$title" --body-file -
+            "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`, which is a new major version when a linter has one." \
+            "" "To start the checks, press \"Approve workflows to run\"." > "$body"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$body"
+          else
+            gh pr create --head "$BRANCH" --title "$title" --body-file "$body"
+          fi
