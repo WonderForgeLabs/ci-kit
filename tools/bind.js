@@ -27,10 +27,22 @@ function write(file, text) {
   if (!check) fs.writeFileSync(file, text)
 }
 
+// GET with up to three more tries, because one HTTP 503 of GitHub must not fail CI.
+async function get(url, fetchIt = fetch, wait = 2000) {
+  for (let tries = 1; ; tries++) {
+    const res = await fetchIt(url, { signal: AbortSignal.timeout(20000) }).catch(error => ({ status: 0, error }))
+    if (tries === 4 || (res.status !== 0 && res.status !== 429 && res.status < 500)) {
+      if (res.error) throw res.error
+      return res
+    }
+    await new Promise(resolve => setTimeout(resolve, wait * tries))
+  }
+}
+
 async function inputsOf(action, sha) {
   for (const name of ['action.yml', 'action.yaml']) {
     const url = `https://raw.githubusercontent.com/${action}/${sha}/${name}`
-    const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
+    const res = await get(url)
     if (res.ok) return yaml.load(await res.text()).inputs ?? {}
     if (res.status !== 404) throw new Error(`${url} answered HTTP ${res.status}`)
   }
@@ -106,4 +118,4 @@ async function main() {
   console.log(changed.length ? `Wrote ${changed.join(', ')}` : 'Up to date')
 }
 if (require.main === module) main().catch((e) => { console.log(`::error::${e.message}`); process.exit(1) })
-module.exports = { bind }
+module.exports = { bind, get }

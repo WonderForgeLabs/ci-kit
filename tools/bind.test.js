@@ -1,7 +1,7 @@
 'use strict'
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { bind } = require('./bind.js')
+const { bind, get } = require('./bind.js')
 const SHA = 'a'.repeat(40)
 const action = (below = '', old = '') => `runs:
   steps:
@@ -29,4 +29,20 @@ test('mistakes throw', async () => {
   await assert.rejects(bind(action(), {}, {}, inputs), /no "tool"/)
   await assert.rejects(bind(action(), steps, { 'o/r': { sha: 'b' } }, inputs), /two versions/)
   await assert.rejects(bind(action(), steps, {}, async () => ({ x: { default: 'a ${{ b }}' } })), /mixes/)
+})
+
+test('a download is tried again after a 5xx, a 429 or no answer, and no other error', async () => {
+  const run = async (...answers) => {
+    let calls = 0
+    const res = await get('u', async () => {
+      const answer = answers[calls++]
+      if (answer === 'down') throw new Error('down')
+      return { status: answer }
+    }, 0).catch((e) => ({ status: e.message }))
+    return [res.status, calls]
+  }
+  assert.deepEqual(await run(503, 'down', 429, 200), [200, 4])
+  assert.deepEqual(await run(404), [404, 1])
+  assert.deepEqual(await run(503, 503, 503, 503), [503, 4])
+  assert.deepEqual(await run('down', 'down', 'down', 'down'), ['down', 4])
 })
