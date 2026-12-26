@@ -71,6 +71,39 @@ check 'a config in args replaces the kit rules' 0 yamllint bad.yml '-d relaxed'
 printf 'rules:\n  colons: disable\n' > .yamllint
 check "the repo's .yamllint counts" 0 yamllint bad.yml
 
+# More files than one batch holds. check_many NAME WANT LINTER FILE...
+check_many() {
+  local name="$1" want="$2" linter="$3" got=0
+  shift 3
+  printf '%s\0' "$@" > "$LINT_DIR/$linter.files"
+  ARGS='' "$here/run-linter.sh" "$linter" > "$tmp/$linter.out" 2>&1 || got=1
+  if [ "$got" != "$want" ]; then
+    echo "FAIL: $name: exit $got, want $want"
+    cat "$tmp/$linter.out"
+    fail=1
+  fi
+}
+rm .shellcheckrc .yamllint
+mkdir many
+for i in $(seq 100 219); do
+  cp good.sh "many/$i.sh"
+  cp good.yml "many/$i.yml"
+done
+check_many 'shellcheck, 120 good files' 0 shellcheck many/*.sh
+check_many 'yamllint, 120 good files' 0 yamllint many/*.yml
+cp 'd (x)/bad.sh' many/120.sh
+cp bad.yml many/120.yml
+check_many 'shellcheck, one bad file in an early batch' 1 shellcheck many/*.sh
+has shellcheck many/120.sh
+check_many 'yamllint, one bad file in an early batch' 1 yamllint many/*.yml
+has yamllint many/120.yml
+cp good.sh many/120.sh
+# 100.sh takes a variable from 219.sh, which is in another batch.
+# shellcheck disable=SC2016 # The script is text.
+printf '#!/bin/sh\n. ./many/219.sh\necho "$from_219"\n' > many/100.sh
+printf '#!/bin/sh\nfrom_219=1\nexport from_219\n' > many/219.sh
+check_many 'shellcheck, a sourced file in another batch' 0 shellcheck many/*.sh
+
 printf '' > "$LINT_DIR/shellcheck.files"
 "$here/run-linter.sh" shellcheck > /dev/null || { echo 'FAIL: no files must pass'; fail=1; }
 
