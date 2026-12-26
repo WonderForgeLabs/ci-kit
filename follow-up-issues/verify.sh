@@ -37,5 +37,5 @@ open=$(jq -r --arg t "[PR #$PR_NUMBER feedback]" '.[] | select(has("pull_request
 filed=$(comm -12 <(printf '%s\n' "$linked") <(printf '%s\n' "$open") | grep . | paste -sd' ')
 [ -n "$filed" ] || fail "The summary on #$PR_NUMBER links no open issue of its own with the label $ISSUE_LABEL. Count its findings as not filed."
 
-gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$FAILED_LABEL" >/dev/null 2>&1 || true
+LABEL="$FAILED_LABEL" "$(dirname "$0")/unlabel.sh" >/dev/null 2>&1
 echo "The findings are tracked in: $filed"

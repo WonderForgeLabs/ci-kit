@@ -30,7 +30,7 @@ check() {
   : > "$tmp/calls"
   env REPO=o/r.x PR_NUMBER=5 MARKER="$marker" ISSUE_LABEL=feedback FAILED_LABEL=failed:x "$@" "$here/verify.sh" > "$tmp/out" 2>&1 || got=$?
   if grep -qF 'issues/5/labels -f labels[]=failed:x' "$tmp/calls"; then on=1; fi
-  if grep -qF -- '-X DELETE repos/o/r.x/issues/5/labels/failed:x' "$tmp/calls"; then off=0; fi
+  if grep -qF -- '-X DELETE repos/o/r.x/issues/5/labels/failed%3Ax' "$tmp/calls"; then off=0; fi
   if [ "$got$on$off" != "$want$want$want" ] || ! grep -qF "$text" "$tmp/out"; then
     echo "FAIL: $name: exit $got, label on $on, not taken off $off, want $want for all, and '$text':"; cat "$tmp/out"; fail=1
   fi
