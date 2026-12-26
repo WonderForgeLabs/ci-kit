@@ -17,6 +17,13 @@ function newer(a, b) {
   return false
 }
 
+// The address with the new version, wherever the old one stands on its own: 1.7.1 is not
+// a part of 1.7.12.
+function moved(url, from, to) {
+  const one = new RegExp(`(?<![0-9.])${from.replaceAll('.', '\\.')}(?![0-9]|\\.[0-9])`, 'g')
+  return url.replace(/\/download\/.*/, (file) => file.replace(one, to))
+}
+
 // The kit's version after `text`, by the rule for linters under "Versions" in README.md.
 function nextVersion(text, major) {
   const now = text.match(/^(\d+)\.(\d+)\.\d+\s*$/)
@@ -48,7 +55,7 @@ async function update(text, fetchIt = get) {
       lines.push(line)
       continue
     }
-    const url = line.split(' ')[3].replace(/\/download\/.*/, (file) => file.replaceAll(version, latest[repo]))
+    const url = moved(line.split(' ')[3], version, latest[repo])
     const body = Buffer.from(await (await ok(url, fetchIt)).arrayBuffer())
     lines.push(`${tool} ${machine} ${crypto.createHash('sha256').update(body).digest('hex')} ${url}`)
     major ||= version.split('.')[0] !== latest[repo].split('.')[0]
@@ -75,5 +82,5 @@ async function main() {
   console.log(changes.join('\n'))
 }
 
-module.exports = { update, nextVersion }
+module.exports = { update, nextVersion, moved }
 if (require.main === module) main().catch((error) => { console.error(`::error::${error.message}`); process.exit(1) })
