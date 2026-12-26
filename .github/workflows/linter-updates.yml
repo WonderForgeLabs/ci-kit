@@ -1,0 +1,65 @@
+name: Linter updates
+
+# Dependabot cannot read lint/tools.txt, so this opens the pull request for it. A pull
+# request that this token opens starts its checks only after a person presses "Approve
+# workflows to run" on it.
+
+on:
+  schedule:
+    - cron: '20 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: linter-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open a pull request when a linter has a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: deps/linters
+        run: |
+          set -euo pipefail
+          changes=$(node tools/update-linters.js)
+          if [ -z "$changes" ]; then
+            echo "Each linter in lint/tools.txt is current."
+            exit 0
+          fi
+          title="deps: Update $(paste -sd , <<<"$changes" | sed 's/,/, /g')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -am "$title"
+          # Empty when there is no such branch. An error stops the job.
+          theirs=$(git ls-remote --heads origin "$BRANCH" | cut -f 1)
+          if [ -n "$theirs" ]; then
+            git fetch --depth 1 origin "$theirs"
+            if [ "$(git log -1 --format=%ae "$theirs")" != "$(git config user.email)" ]; then
+              echo "::warning::Somebody added a commit to $BRANCH, so this leaves it as it is."
+              exit 0
+            fi
+          fi
+          # A push of the same files would only ask for a new approval of the checks.
+          if [ -z "$theirs" ] || ! git diff --quiet "$theirs" HEAD; then
+            git push --force-with-lease="$BRANCH:$theirs" origin "$BRANCH"
+          fi
+          body="$RUNNER_TEMP/body.md"
+          printf '%s\n' "$changes" "" \
+            "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`, which is a new major version when a linter has one." \
+            "" "To start the checks, press \"Approve workflows to run\"." > "$body"
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$body"
+          else
+            gh pr create --head "$BRANCH" --title "$title" --body-file "$body"
+          fi
