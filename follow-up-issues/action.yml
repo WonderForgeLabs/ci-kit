@@ -47,7 +47,8 @@ runs:
         [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::follow-up-issues: pr-number must be a number, got '$PR_NUMBER'"; exit 1; }
         [ "$HAS_TOKEN" = true ] || { echo "::error::follow-up-issues: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"; exit 1; }
         if [ -n "$TRIGGER_LABEL" ]; then
-          gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$TRIGGER_LABEL" >/dev/null \
+          # REST: an old gh fails on `gh pr edit` in a repo that had classic projects.
+          gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$(jq -rn --arg l "$TRIGGER_LABEL" '$l | @uri')" >/dev/null \
             || echo "::warning::Could not take the label $TRIGGER_LABEL off #$PR_NUMBER"
         fi
         # A link that shows as nothing, because claude-code-action removes HTML comments.
