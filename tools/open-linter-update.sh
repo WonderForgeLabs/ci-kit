@@ -8,9 +8,9 @@ branch=deps/linters
 title="deps: Update $(paste -sd , <<<"$CHANGES" | sed 's/,/, /g')"
 
 # A person who closed this update without a merge does not want it. A newer release of a
-# linter has another title.
-closed=$(gh pr list --head "$branch" --state closed --limit 100 --json title,mergedAt \
-  --jq '.[] | select(.mergedAt == null) | .title')
+# linter has another title. A fork can have a branch of this name too, and does not count.
+closed=$(gh pr list --head "$branch" --state closed --limit 100 --json title,mergedAt,isCrossRepository \
+  --jq '.[] | select(.mergedAt == null and .isCrossRepository == false) | .title')
 if grep -qxF "$title" <<<"$closed"; then
   echo "::warning::\"$title\" was closed without a merge, so this does not open it again."
   exit 0
@@ -36,6 +36,7 @@ if [ -z "$theirs" ] || ! git diff --quiet "$theirs" HEAD; then
 fi
 
 body=$(mktemp)
+trap 'rm -f "$body"' EXIT
 {
   printf '%s\n\n' "$CHANGES"
   echo "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`."
@@ -45,7 +46,8 @@ body=$(mktemp)
   fi
   printf '\n%s\n' 'To start the checks, press "Approve workflows to run".'
 } >"$body"
-number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+number=$(gh pr list --head "$branch" --state open --json number,isCrossRepository \
+  --jq 'map(select(.isCrossRepository == false)) | .[0].number // empty')
 if [ -n "$number" ]; then
   gh pr edit "$number" --title "$title" --body-file "$body"
 else

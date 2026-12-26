@@ -349,7 +349,8 @@ after an update of a wrapped action, run it on that pull request.
 
 Dependabot updates the wrapped actions and `lint/requirements.txt`. The linters in
 `lint/tools.txt` it cannot read, so `linter-updates.yml` looks for their releases each
-week and opens a pull request with the new SHA-256 values.
+week and opens a pull request with the new SHA-256 values and the next `VERSION`. Close it
+to skip those releases. A change of `lint/tools.txt` by hand needs a new `VERSION` too.
 
 ## Versions
 

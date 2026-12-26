@@ -11,13 +11,14 @@ git config --global user.email person@example.com
 git config --global init.defaultBranch main
 git config --global advice.detachedHead false
 
-# Answers `gh pr list` with $OPEN or $CLOSED, and logs what would change something.
+# Runs the filter of `gh pr list` on the JSON in $OPEN or $CLOSED, and logs what would
+# change something.
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
-  "pr list"*"--state open"*) echo "${OPEN:-}" ;;
-  "pr list"*"--state closed"*) echo "${CLOSED:-}" ;;
+  "pr list"*"--state open"*) jq -r "${@: -1}" <<<"${OPEN:-[]}" ;;
+  "pr list"*"--state closed"*) jq -r "${@: -1}" <<<"${CLOSED:-[]}" ;;
   *) all="$*"; echo "${all%% --body-file*}" >>"$LOG"; cp "${@: -1}" "$LOG.body" ;;
 esac
 EOF
@@ -49,16 +50,23 @@ git -C "$tmp/seed" push -q origin main:x/deps/linters 2>/dev/null
 go 2
 check 'a first update opens a pull request' logged 'pr create --head deps/linters --title deps: Update lint 1 to 2'
 first=$(head_of deps/linters)
-OPEN=7 GIT_COMMITTER_DATE='2030-01-01T00:00:00Z' go 2
+ours='[{"number": 9, "isCrossRepository": true}, {"number": 7, "isCrossRepository": false}]'
+OPEN=$ours GIT_COMMITTER_DATE='2030-01-01T00:00:00Z' go 2
 check 'the same update changes no commit' [ "$(head_of deps/linters)" = "$first" ]
-OPEN=7 go 3
+OPEN=$ours go 3
 check 'a newer one refreshes the pull request' logged 'pr edit 7 --title deps: Update lint 1 to 3'
 check 'and its branch' [ "$(head_of deps/linters)" != "$first" ]
 
-CLOSED='deps: Update lint 1 to 4' go 4
+# closed MERGED_AT FROM_A_FORK: a closed pull request with version 4.
+closed() { printf '[{"title": "deps: Update lint 1 to 4", "mergedAt": %s, "isCrossRepository": %s}]' "$1" "$2"; }
+CLOSED=$(closed null false) go 4
 check 'an update that a person closed stays closed' logged ''
-CLOSED='deps: Update lint 1 to 4' go 5
+CLOSED=$(closed null false) go 5
 check 'the one after it does not' logged 'pr create --head deps/linters --title deps: Update lint 1 to 5'
+CLOSED=$(closed null true) go 4
+check 'a closed one of a fork does not count' logged 'pr create --head deps/linters --title deps: Update lint 1 to 4'
+CLOSED=$(closed '"2030-01-01T00:00:00Z"' false) go 4
+check 'a merged one does not either' logged 'pr create --head deps/linters --title deps: Update lint 1 to 4'
 
 go 6 $'actionlint 1 to 2\nlint 1 to 6'
 check 'the title names each linter' logged 'pr create --head deps/linters --title deps: Update actionlint 1 to 2, lint 1 to 6'
