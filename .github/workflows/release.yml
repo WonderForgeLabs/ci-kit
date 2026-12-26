@@ -7,7 +7,8 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [VERSION]
+    # A linter update that merges with a VERSION that is out already must fail here.
+    paths: [VERSION, lint/tools.txt]
 
 permissions:
   contents: write

@@ -1,7 +1,7 @@
 'use strict'
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { update, nextVersion } = require('./update-linters.js')
+const { update, nextVersion, moved } = require('./update-linters.js')
 const line = (sha, v) => `lint x86_64 ${sha.repeat(64)} https://github.com/o/lint/releases/download/v${v}/lint_${v}_linux.tar.gz\n`
 // GitHub, whose newest release of o/lint is `v`.
 const github = (v, status = 200) => async (url) => url.endsWith('/latest')
@@ -28,6 +28,11 @@ test('a new major version of a linter makes one of the kit', async () => {
   assert.equal(nextVersion('2.9.3', false), '2.10.0\n')
   assert.equal(nextVersion('2.9.3\n', true), '3.0.0\n')
   assert.throws(() => nextVersion('2.7', false), /not X\.Y\.Z/)
+})
+test('only the version itself is replaced', () => {
+  const at = (v, rest) => `https://github.com/o/v1.7.1/releases/download/v${v}/lint_${v}_${rest}`
+  assert.equal(moved(at('1.7.1', 'glibc1.7.12.tar.gz'), '1.7.1', '1.8.0'), at('1.8.0', 'glibc1.7.12.tar.gz'))
+  assert.equal(moved(at('1.7.1', '1.7.1.tar.gz'), '1.7.1', '1.8.0'), at('1.8.0', '1.8.0.tar.gz'))
 })
 test('what cannot be read throws', async () => {
   await assert.rejects(update('lint x86_64 abc https://example.com\n', github('v1.0.0')), /could not be read/)
