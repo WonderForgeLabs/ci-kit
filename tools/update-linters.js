@@ -17,8 +17,7 @@ function newer(a, b) {
   return false
 }
 
-// The kit's version after `text`. A linter's new major version can bring rules that fail
-// a repo, so it makes a new major version of the kit too.
+// The kit's version after `text`, by the rule for linters under "Versions" in README.md.
 function nextVersion(text, major) {
   const now = text.match(/^(\d+)\.(\d+)\.\d+\s*$/)
   if (!now) throw new Error(`VERSION is not X.Y.Z: ${text.trim()}`)
@@ -49,7 +48,7 @@ async function update(text, fetchIt = get) {
       lines.push(line)
       continue
     }
-    const url = line.split(' ')[3].split(version).join(latest[repo])
+    const url = line.split(' ')[3].replace(/\/download\/.*/, (file) => file.replaceAll(version, latest[repo]))
     const body = Buffer.from(await (await ok(url, fetchIt)).arrayBuffer())
     lines.push(`${tool} ${machine} ${crypto.createHash('sha256').update(body).digest('hex')} ${url}`)
     major ||= version.split('.')[0] !== latest[repo].split('.')[0]

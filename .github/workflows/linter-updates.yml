@@ -17,7 +17,6 @@ concurrency:
 
 jobs:
   update:
-    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -41,12 +40,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
           git commit -am "$title"
-          # The same update of the same files is already waiting.
-          if git fetch --depth 1 origin "$BRANCH" && git diff --quiet FETCH_HEAD HEAD; then
-            echo "The branch $BRANCH has this update."
-          else
-            git push --force origin "$BRANCH"
+          if git fetch --depth 1 origin "$BRANCH"; then
+            if [ "$(git log -1 --format=%ae FETCH_HEAD)" != "$(git config user.email)" ]; then
+              echo "::warning::Somebody added a commit to $BRANCH, so this leaves it as it is."
+              exit 0
+            fi
           fi
+          git push --force origin "$BRANCH"
           body="$RUNNER_TEMP/body.md"
           printf '%s\n' "$changes" "" \
             "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`, which is a new major version when a linter has one." \

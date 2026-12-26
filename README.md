@@ -360,6 +360,9 @@ week and opens a pull request with the new SHA-256 values.
   file that the kit used to ignore, and now refuses, is a fix and not a new major
   version: 2.2.0 refuses a pattern that ends in `/`, which never matched, and a `docs`
   filter with only `!` patterns, which hid every other change.
+- A newer linter is a new minor version, also when it finds more: a repo sees that in
+  the lint job of its update pull request, and can turn a rule off in its own config or
+  `args`. Only a new major version of the linter itself makes one of the kit.
 - Pin a commit SHA, with the version in a comment.
 - Dependabot opens the update in each repo that uses the kit. It needs a
   `github-actions` entry in that repo's `.github/dependabot.yml`. Dependabot
