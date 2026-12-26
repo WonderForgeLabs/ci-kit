@@ -56,9 +56,25 @@ ci_note() {
   esac
 }
 
+# Fails when a hold label is on the pull request. It runs again before a pass rewrites
+# the comment, and publish.sh reads the labels once more, for a label that comes later.
+check_hold() {
+  local held status=0
+  held=$(GH_TOKEN="$GITHUB_API_TOKEN" "$here/hold.sh") || status=$?
+  case "$status" in
+    0)
+      status_text "On hold: the label '$held' is on this pull request."
+      fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
+      ;;
+    1) ;;
+    *) fail "This pull request's labels could not be read, so it could be on hold." ;;
+  esac
+}
+
 # Turns a comment left by an earlier failure to passing. Never makes a new one.
 pass() { # $1 Markdown
   local id note heading='### ✅ Merge gate passing'
+  check_hold
   echo "The review gate passes: $(head -n 1 <<<"$1")"
   id=$(sticky_id)
   if [ -n "$id" ]; then
@@ -74,17 +90,7 @@ pass() { # $1 Markdown
 }
 
 # A person's hold comes before everything else, a reason to skip included.
-# publish.sh reads the labels again, for one that comes while this runs.
-hold=0
-held=$(GH_TOKEN="$GITHUB_API_TOKEN" "$here/hold.sh") || hold=$?
-case "$hold" in
-  0)
-    status_text "On hold: the label '$held' is on this pull request."
-    fail "The label \`$held\` holds this pull request. Remove it, and the gate grades the review again."
-    ;;
-  1) ;;
-  *) fail "This pull request's labels could not be read, so it could be on hold." ;;
-esac
+check_hold
 
 if [ -n "${SKIP_REASON:-}" ]; then
   echo "Not graded: $SKIP_REASON"

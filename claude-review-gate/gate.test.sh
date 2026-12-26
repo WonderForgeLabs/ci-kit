@@ -15,7 +15,10 @@ case "$args" in
   *"/check-runs"*) cat "$FAKE/checks.json" ;;
   *"/files?"*) jq -r '.[].filename' "$FAKE/files.json" ;;
   *"/comments?"*) cat "$FAKE/comments.json" ;;
-  *"/pulls/"*"--jq .labels[].name"*) jq -r '.labels[]?.name' "$FAKE/pull.json" ;;
+  *"/pulls/"*"--jq .labels[].name"*)
+    jq -r '.labels[]?.name' "$FAKE/pull.json" || exit
+    [ ! -e "$FAKE/labels-read" ] || echo do-not-merge
+    [ ! -e "$FAKE/label-comes-late" ] || mv "$FAKE/label-comes-late" "$FAKE/labels-read" ;;
   *"/pulls/"*) jq -r '[.state, (.merged_at != null), (.head.repo.full_name // "none"), .head.sha] | @tsv' "$FAKE/pull.json" ;;
   *) echo "unexpected gh $args" >&2; exit 99 ;;
 esac
@@ -134,6 +137,11 @@ fresh; expect 'no labels at all is no hold' 0 '' HOLD_LABELS="$hold" RESULT="$(r
 fresh; held 'do-not-merge'; expect 'the hold can be turned off' 0 '' HOLD_LABELS=$'\n' RESULT="$(result)"
 fresh; rm "$FAKE/pull.json"; expect 'labels that cannot be read fail' 1 'could be on hold' HOLD_LABELS="$hold" SKIP_REASON=Dependabot
 
+# The first read of the labels finds nothing, the next one the label.
+fresh; sticky; touch "$FAKE/label-comes-late"
+expect 'a hold label that comes while the gate decides' 1 'holds this pull request' HOLD_LABELS="$hold" RESULT="$(result)"
+no_write 'and the comment never says that the gate passes' 'Merge gate passing'
+
 fresh; expect 'no changed file in the reviewed paths passes, and says so' 0 'No changed file' \
   RESULT="$(result '.nothing_to_review = true | .review_outcome = "skipped" | .review_ran = false | .gate_outcome = "skipped" | .verdict = null')"
 fresh; expect 'and still only for this commit' 1 'is for' RESULT="$(result ".nothing_to_review = true | .head_sha = \"$OLD\"")"
@@ -171,7 +179,7 @@ publish() { # $1 name, $2 exit status, $3 the state, $4 text in the write, then 
   fi
 }
 fresh; publish 'a pass is published' 0 success 'description=settled' PASSED=true TEXT=settled HOLD_LABELS="$hold"
-fresh; publish 'a pass with no hold labels reads none' 0 success '' PASSED=true TEXT=settled
+fresh; rm "$FAKE/pull.json"; publish 'a pass with no hold labels reads none' 0 success '' PASSED=true TEXT=settled
 fresh; publish 'a failure is published' 1 failure 'description=open' PASSED=false TEXT=open HOLD_LABELS="$hold"
 fresh; publish 'no decision is a failure' 1 failure 'did not run' HOLD_LABELS="$hold"
 fresh; held 'do-not-merge'; publish 'a hold that came after the decision wins' 1 failure "On hold: the label 'do-not-merge'" PASSED=true TEXT=settled HOLD_LABELS="$hold"
