@@ -75,13 +75,17 @@ if [ "$linter" = actionlint ]; then
 fi
 # Batches side by side, 4 at most: a container's CPU and memory limits don't show in
 # nproc. shellcheck follows a `source` only into a file that is in the same batch, so
-# -x lets it follow any. One batch's findings are printed together, and xargs fails
-# when a batch does.
+# -x lets it follow any. xargs fails when a batch does. Each batch writes to a file of
+# its own, so the findings of two batches never mix.
 [ "$linter" != shellcheck ] || args=(-x "${args[@]}")
 jobs=$(nproc)
 [ "$jobs" -le 4 ] || jobs=4
 # yamllint starts slowly and reads a file fast.
 [ "$linter" = yamllint ] && batch=50 || batch=8
+found=$(mktemp -d "$RUNNER_TEMP/$linter.XXXXXX")
+code=0
 # shellcheck disable=SC2016 # The batch's own shell expands these.
-xargs -0 -r -P "$jobs" -n "$batch" bash -c 'out=$("$@" 2>&1) && rc=0 || rc=$?; [ -z "$out" ] || printf "%s\n" "$out"; exit "$rc"' \
-  batch "${run[@]}" "${args[@]}" <"$files"
+xargs -0 -r -P "$jobs" -n "$batch" bash -c '"${@:2}" >"$1/$$" 2>&1' batch "$found" \
+  "${run[@]}" "${args[@]}" <"$files" || code=$?
+find "$found" -type f -exec cat {} +
+exit "$code"

@@ -91,6 +91,12 @@ for i in $(seq 100 219); do
 done
 check_many 'shellcheck, 120 good files' 0 shellcheck many/*.sh
 check_many 'yamllint, 120 good files' 0 yamllint many/*.yml
+rm .hadolint.yaml
+for i in $(seq 100 119); do cp Dockerfile "many/$i.Dockerfile"; done
+check_many 'hadolint, 20 good files' 0 hadolint many/*.Dockerfile
+cp bad.Dockerfile many/101.Dockerfile
+check_many 'hadolint, one bad file in an early batch' 1 hadolint many/*.Dockerfile
+has hadolint many/101.Dockerfile
 cp 'd (x)/bad.sh' many/120.sh
 cp bad.yml many/120.yml
 check_many 'shellcheck, one bad file in an early batch' 1 shellcheck many/*.sh
