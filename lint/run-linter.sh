@@ -68,4 +68,24 @@ run=("$linter")
 # Not `python3 -m`: without -I, that looks for modules in the repo first.
 [ "$linter" != yamllint ] || run=("$bin/python/bin/yamllint")
 echo "$linter ${args[*]} on $(tr -cd '\0' <"$files" | wc -c) files"
-xargs -0 -r "${run[@]}" "${args[@]}" <"$files"
+if [ "$linter" = actionlint ]; then
+  # It works on its files in parallel itself.
+  xargs -0 -r "${run[@]}" "${args[@]}" <"$files"
+  exit
+fi
+# Batches side by side, 4 at most: a container's CPU and memory limits don't show in
+# nproc. shellcheck follows a `source` only into a file that is in the same batch, so
+# -x lets it follow any. xargs fails when a batch does. Each batch writes to a file of
+# its own, so the findings of two batches never mix.
+[ "$linter" != shellcheck ] || args=(-x "${args[@]}")
+jobs=$(nproc)
+[ "$jobs" -le 4 ] || jobs=4
+# yamllint starts slowly and reads a file fast.
+[ "$linter" = yamllint ] && batch=50 || batch=8
+found=$(mktemp -d "$RUNNER_TEMP/$linter.XXXXXX")
+code=0
+# shellcheck disable=SC2016 # The batch's own shell expands these.
+xargs -0 -r -P "$jobs" -n "$batch" bash -c '"${@:2}" >"$(mktemp "$1/XXXXXX")" 2>&1' batch "$found" \
+  "${run[@]}" "${args[@]}" <"$files" || code=$?
+find "$found" -type f -exec cat {} +
+exit "$code"
