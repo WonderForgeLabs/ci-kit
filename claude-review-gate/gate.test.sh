@@ -15,7 +15,10 @@ case "$args" in
   *"/check-runs"*) cat "$FAKE/checks.json" ;;
   *"/files?"*) jq -r '.[].filename' "$FAKE/files.json" ;;
   *"/comments?"*) cat "$FAKE/comments.json" ;;
-  *"/pulls/"*"--jq .labels[].name"*) jq -r '.labels[]?.name' "$FAKE/pull.json" ;;
+  *"/pulls/"*"--jq .labels[].name"*)
+    jq -r '.labels[]?.name' "$FAKE/pull.json" || exit
+    [ ! -e "$FAKE/labels-read" ] || echo do-not-merge
+    [ ! -e "$FAKE/label-comes-late" ] || mv "$FAKE/label-comes-late" "$FAKE/labels-read" ;;
   *"/pulls/"*) jq -r '[.state, (.merged_at != null), (.head.repo.full_name // "none"), .head.sha] | @tsv' "$FAKE/pull.json" ;;
   *) echo "unexpected gh $args" >&2; exit 99 ;;
 esac
@@ -134,6 +137,11 @@ fresh; expect 'no labels at all is no hold' 0 '' HOLD_LABELS="$hold" RESULT="$(r
 fresh; held 'do-not-merge'; expect 'the hold can be turned off' 0 '' HOLD_LABELS=$'\n' RESULT="$(result)"
 fresh; rm "$FAKE/pull.json"; expect 'labels that cannot be read fail' 1 'could be on hold' HOLD_LABELS="$hold" SKIP_REASON=Dependabot
 
+# The first read of the labels finds nothing, the next one the label.
+fresh; sticky; touch "$FAKE/label-comes-late"
+expect 'a hold label that comes while the gate decides' 1 'holds this pull request' HOLD_LABELS="$hold" RESULT="$(result)"
+no_write 'and the comment never says that the gate passes' 'Merge gate passing'
+
 fresh; expect 'no changed file in the reviewed paths passes, and says so' 0 'No changed file' \
   RESULT="$(result '.nothing_to_review = true | .review_outcome = "skipped" | .review_ran = false | .gate_outcome = "skipped" | .verdict = null')"
 fresh; expect 'and still only for this commit' 1 'is for' RESULT="$(result ".nothing_to_review = true | .head_sha = \"$OLD\"")"
@@ -156,6 +164,27 @@ expect 'a merged pull request has its findings filed' 1 'labels[]=file-it' FOLLO
 fresh; sticky; echo '{"check_runs":[{"id":1,"status":"completed","conclusion":"success"},{"id":2,"status":"completed","conclusion":"failure"}]}' > "$FAKE/checks.json"
 expect 'a pass says that CI is red' 0 'is red for this commit' CI_CHECK='CI Gate' RESULT="$(result)"
 fresh; sticky; expect 'a pass says that CI could not be read' 0 'could not be read' CI_CHECK='CI Gate' RESULT="$(result)"
+
+# publish.sh: the status, and a hold that came after the decision.
+publish() { # $1 name, $2 exit status, $3 the state, $4 text in the write, then VAR=value...
+  local name="$1" want="$2" state="$3" text="$4" out got
+  shift 4
+  out=$(env REPO=o/r PR_NUMBER=5 HEAD_SHA="$SHA" CONTEXT=claude-review RUN_URL=https://run GH_TOKEN=api "$@" "$here/publish.sh" 2>&1)
+  got=$?
+  if [ "$got" -eq "$want" ] && grep -F -- "statuses/$SHA -f state=$state " "$FAKE/writes" | grep -F -- "$text" >/dev/null; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s: exit %s, want %s\n%s\n%s\n' "$name" "$got" "$want" "$out" "$(cat "$FAKE/writes")"
+  fi
+}
+fresh; publish 'a pass is published' 0 success 'description=settled' PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; rm "$FAKE/pull.json"; publish 'a pass with no hold labels reads none' 0 success '' PASSED=true TEXT=settled
+fresh; publish 'a failure is published' 1 failure 'description=open' PASSED=false TEXT=open HOLD_LABELS="$hold"
+fresh; publish 'no decision is a failure' 1 failure 'did not run' HOLD_LABELS="$hold"
+fresh; held 'do-not-merge'; publish 'a hold that came after the decision wins' 1 failure "On hold: the label 'do-not-merge'" PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; rm "$FAKE/pull.json"; publish 'labels that cannot be read again fail' 1 failure 'could be on hold' PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; touch "$FAKE/deny-writes"; publish 'a status that cannot be published fails' 1 success '' PASSED=true TEXT=settled
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

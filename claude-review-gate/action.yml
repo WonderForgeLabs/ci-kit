@@ -59,7 +59,7 @@ inputs:
 outputs:
   passed:
     description: true when the gate passed
-    value: ${{ steps.gate.outputs.passed }}
+    value: ${{ steps.publish.outcome == 'success' }}
 runs:
   using: composite
   steps:
@@ -86,25 +86,17 @@ runs:
         if [ "$status" -eq 0 ]; then passed=true; else passed=false; fi
         echo "passed=$passed" >> "$GITHUB_OUTPUT"
     - name: Publish the commit status
+      id: publish
       if: always()
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
         HEAD_SHA: ${{ inputs.head-sha }}
         CONTEXT: ${{ inputs.status-context }}
         PASSED: ${{ steps.gate.outputs.passed }}
         TEXT: ${{ steps.gate.outputs.text }}
+        HOLD_LABELS: ${{ inputs.hold-labels }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      run: |
-        set -euo pipefail
-        # Anything but a clean pass is a failure, never a missing status.
-        if [ "$PASSED" = true ]; then state=success; else state=failure; fi
-        text="${TEXT:-The gate did not run.}"
-        echo "$CONTEXT=$state on $HEAD_SHA"
-        if ! gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" \
-          -f context="$CONTEXT" -f description="${text:0:140}" -f target_url="$RUN_URL" >/dev/null; then
-          echo "::error::Could not publish the '$CONTEXT' status. The pull request waits until it is there. Check that the job has 'statuses: write'."
-          exit 1
-        fi
-        [ "$PASSED" = true ]
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
