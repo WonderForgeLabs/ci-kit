@@ -46,10 +46,7 @@ runs:
         set -euo pipefail
         [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::follow-up-issues: pr-number must be a number, got '$PR_NUMBER'"; exit 1; }
         [ "$HAS_TOKEN" = true ] || { echo "::error::follow-up-issues: claude-code-oauth-token is empty: the secret is missing, or this event cannot read it"; exit 1; }
-        if [ -n "$TRIGGER_LABEL" ]; then
-          gh pr edit "$PR_NUMBER" --repo "$REPO" --remove-label "$TRIGGER_LABEL" >/dev/null \
-            || echo "::warning::Could not take the label $TRIGGER_LABEL off #$PR_NUMBER"
-        fi
+        LABEL="$TRIGGER_LABEL" "$GITHUB_ACTION_PATH/unlabel.sh"
         # A link that shows as nothing, because claude-code-action removes HTML comments.
         echo "marker=[follow-up-issues-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT]: #" >> "$GITHUB_OUTPUT"
         echo "kit=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"

@@ -184,6 +184,7 @@ fresh; publish 'a failure is published' 1 failure 'description=open' PASSED=fals
 fresh; publish 'no decision is a failure' 1 failure 'did not run' HOLD_LABELS="$hold"
 fresh; held 'do-not-merge'; publish 'a hold that came after the decision wins' 1 failure "On hold: the label 'do-not-merge'" PASSED=true TEXT=settled HOLD_LABELS="$hold"
 fresh; rm "$FAKE/pull.json"; publish 'labels that cannot be read again fail' 1 failure 'could be on hold' PASSED=true TEXT=settled HOLD_LABELS="$hold"
+fresh; publish 'labels of no pull request fail' 1 failure 'could be on hold' PASSED=true TEXT=settled HOLD_LABELS="$hold" PR_NUMBER=
 fresh; touch "$FAKE/deny-writes"; publish 'a status that cannot be published fails' 1 success '' PASSED=true TEXT=settled
 
 echo "$passed passed, $failed failed"
