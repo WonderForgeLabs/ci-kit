@@ -1,0 +1,58 @@
+name: Linter updates
+
+# Dependabot cannot read lint/tools.txt, so this opens the pull request for it. A pull
+# request that this token opens starts its checks only after a person presses "Approve
+# workflows to run" on it.
+
+on:
+  schedule:
+    - cron: '20 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: linter-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open a pull request when a linter has a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: deps/linters
+        run: |
+          set -euo pipefail
+          changes=$(node tools/update-linters.js)
+          if [ -z "$changes" ]; then
+            echo "Each linter in lint/tools.txt is current."
+            exit 0
+          fi
+          title="deps: Update $(paste -sd , <<<"$changes" | sed 's/,/, /g')"
+          # The same update is already waiting.
+          open=$(gh pr list --head "$BRANCH" --state open --json number,title --jq '.[0] // empty')
+          if [ "$(jq -r '.title // empty' <<<"$open")" = "$title" ]; then
+            echo "#$(jq -r .number <<<"$open") has this update."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -am "$title"
+          git push --force origin "$BRANCH"
+          if [ -n "$open" ]; then
+            gh pr edit "$(jq -r .number <<<"$open")" --title "$title"
+            exit 0
+          fi
+          printf '%s\n' "$changes" "" \
+            "The SHA-256 values are of the files that GitHub serves now. A merge releases the version in \`VERSION\`." \
+            "" "To start the checks, press \"Approve workflows to run\"." \
+            | gh pr create --head "$BRANCH" --title "$title" --body-file -

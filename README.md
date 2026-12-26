@@ -347,6 +347,10 @@ steps:
 pinned commit, and writes them into the kit's action. CI fails when they differ, so
 after an update of a wrapped action, run it on that pull request.
 
+Dependabot updates the wrapped actions and `lint/requirements.txt`. The linters in
+`lint/tools.txt` it cannot read, so `linter-updates.yml` looks for their releases each
+week and opens a pull request with the new SHA-256 values.
+
 ## Versions
 
 - `VERSION` holds the version. A merge to `main` that changes it creates the
