@@ -91,6 +91,27 @@ An option that the step does not have fails the job, and so does one that the ki
 to set itself; the message says what to use instead. `config` is not a place for a
 secret that GitHub does not know: pass `${{ secrets.NAME }}`, which the log masks.
 
+## Which runner
+
+GitHub's runners are fast, but in a private repo each minute past the plan's included
+usage costs money. Your own small runners are free, but slow for a build. So choose by run time:
+
+| Job | Runs on |
+|---|---|
+| Any job in a public repo | GitHub's standard runners. They are free there, and a pull request from a fork must not run on your own machines. |
+| Private repo, more than 5 minutes on average | GitHub's runners. |
+| Private repo, 5 minutes or less on average | Your own light runners. GitHub bills each job as whole minutes, so a job of 5 seconds costs a full one. |
+| A job that needs a private network | Your own runners, however long it takes. |
+
+- **Measure where the job runs now**, over its recent successful runs, from its start to its
+  end. Leave out the time it waited for a runner. A build that takes 28 minutes on a
+  busy machine of your own can take 5 on GitHub's.
+- **Try the standard runner first.** The larger ones cost more, also in a public repo.
+- **A job that frees your own runners**, such as one that cancels the runs of a closed pull
+  request, belongs on GitHub's, because it must not wait for the machines that it frees.
+- The examples here say `ubuntu-latest`. In a private repo, put the label of your light
+  runners there for `lanes`, the gates and `carry-status`: they take seconds.
+
 ## Example
 
 ```yaml
