@@ -145,6 +145,10 @@ runs:
       if: inputs.gate-only != 'true' && steps.config.outputs.nothing != 'true'
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      # The action takes the first result as the end of the run. An agent that still
+      # works in the background is then lost, and with it the review.
+      env:
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
       with:
         # bind review
         allow_fork_prs: ${{ fromJSON(steps.config.outputs.review)['allow_fork_prs'] }}
@@ -237,6 +241,9 @@ runs:
       if: ${{ !cancelled() && steps.posted.outputs.found == 'false' }}
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      # As in the step "Review": an agent in the background would be lost.
+      env:
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
       with:
         # bind review
         allow_fork_prs: ${{ fromJSON(steps.config.outputs.review)['allow_fork_prs'] }}
@@ -313,6 +320,9 @@ runs:
       if: ${{ !cancelled() && steps.summary.outputs.prompt != '' }}
       continue-on-error: true
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      # As in the step "Review": an agent in the background would be lost.
+      env:
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
       with:
         # bind classify
         allow_fork_prs: ${{ fromJSON(steps.config.outputs.classify)['allow_fork_prs'] }}
