@@ -1,16 +1,17 @@
 name: ci-kit merge-updates
 description: Merge Dependabot's update of the kit once every check and the review have passed.
-# For a `pull_request_target` job, which runs the workflow of the default branch.
-# Never check out the pull request in that job. This action does not: it reads the
-# change over the API, and leaves the pull request alone unless every changed line is
-# a pin of the kit that moves to a release of the same major version.
+# For a job on a `schedule`. An event of Dependabot's own pull request does not do:
+# GitHub gives its run none of the repo's Actions secrets, so not the app's key.
+# This action never checks out the pull request. It reads the change over the API, and
+# leaves the pull request alone unless every changed line is a pin of the kit that
+# moves to a release of the same major version.
 #
 # The job needs `actions: write`, `checks: read`, `contents: read`,
 # `pull-requests: read` and `statuses: read`.
 inputs:
   pr-number:
-    description: The pull request
-    required: true
+    description: The pull request. Empty finds Dependabot's open update of the kit.
+    default: ''
   app-client-id:
     description: |
       The client id of a GitHub App that is installed on the repo and may write
@@ -26,6 +27,11 @@ inputs:
   review-status:
     description: The commit status that the review's gate writes
     default: claude-review
+  hold-labels:
+    description: Labels, one a line, that keep a pull request open
+    default: |
+      do not merge
+      do-not-merge
   merge-method:
     description: squash, merge or rebase
     default: squash
@@ -47,6 +53,7 @@ runs:
         PR_NUMBER: ${{ inputs.pr-number }}
         REVIEW_WORKFLOW: ${{ inputs.review-workflow }}
         REVIEW_STATUS: ${{ inputs.review-status }}
+        HOLD_LABELS: ${{ inputs.hold-labels }}
         WAIT_MINUTES: ${{ inputs.wait-minutes }}
         KIT: ${{ steps.kit.outputs.path }}
       with:
@@ -67,7 +74,8 @@ runs:
       if: steps.wait.outputs.ready == 'true'
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        PR_NUMBER: ${{ inputs.pr-number }}
+        PR_NUMBER: ${{ steps.wait.outputs.pr-number }}
+        HOLD_LABELS: ${{ inputs.hold-labels }}
         SHA: ${{ steps.wait.outputs.sha }}
         MERGE_METHOD: ${{ inputs.merge-method }}
         KIT: ${{ steps.kit.outputs.path }}

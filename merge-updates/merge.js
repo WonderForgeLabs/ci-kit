@@ -14,12 +14,12 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
     await pause(5_000)
     pr = await get()
   }
-  const why = stop(pr, { sha: env.SHA })
+  const why = stop(pr, { hold: env.HOLD_LABELS, sha: env.SHA })
   if (why) return core.notice(`merge-updates: #${pull_number} is left alone: ${why}.`)
   if (pr.mergeable_state === 'behind') {
-    // The new commit starts this workflow again.
+    // Its checks and its review start again, and a later run merges it.
     await github.rest.pulls.updateBranch({ ...here, pull_number, expected_head_sha: env.SHA })
-    return core.notice(`merge-updates: brought #${pull_number} up to date. Its checks run again.`)
+    return core.notice(`merge-updates: brought #${pull_number} up to date. A later run merges it.`)
   }
   // `unstable` is this job itself, which still runs. An app that may bypass the branch's
   // rules could merge a `blocked` one too, and must not.

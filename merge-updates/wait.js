@@ -2,23 +2,33 @@
 'use strict'
 const { KIT, read } = require('./update.js')
 const { ready } = require('./ready.js')
-const { stop } = require('./pull.js')
+const { AUTHOR, stop } = require('./pull.js')
 
 const [owner, repo] = KIT.split('/')
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 module.exports = async ({ github, context, core, env = process.env, pause = sleep, now = Date.now }) => {
   const here = context.repo
-  const pull_number = Number(env.PR_NUMBER)
+  const minutes = Number(env.WAIT_MINUTES)
+  if (!(minutes >= 0)) return core.setFailed(`merge-updates: wait-minutes is no number: ${env.WAIT_MINUTES}`)
+  let pull_number = Number(env.PR_NUMBER)
+  if (!pull_number) {
+    const pulls = await github.paginate(github.rest.pulls.list, { ...here, state: 'open', per_page: 100 })
+    // The branch is named after the Dependabot group, or after the action.
+    pull_number = pulls.find((p) => p.user.login === AUTHOR && p.head.ref.includes(repo))?.number
+    if (!pull_number) return core.notice('merge-updates: there is no open update of the kit.')
+  }
+  core.setOutput('pr-number', String(pull_number))
   const leave = (why) => {
     core.notice(`merge-updates: #${pull_number} is left alone: ${why}.`)
     core.setOutput('ready', 'false')
   }
   const get = async () => (await github.rest.pulls.get({ ...here, pull_number })).data
 
+  const hold = env.HOLD_LABELS
   const pr = await get()
   const sha = pr.head.sha
-  const why = stop(pr)
+  const why = stop(pr, { hold })
   if (why) return leave(why)
 
   let update
@@ -73,9 +83,9 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
 
   const own = (await github.rest.actions.getWorkflowRun({ ...here, run_id: context.runId })).data.path
   const ignore = [own, reviewPath]
-  const end = now() + Number(env.WAIT_MINUTES) * 60_000
+  const end = now() + minutes * 60_000
   for (;;) {
-    const why = stop(await get(), { sha })
+    const why = stop(await get(), { hold, sha })
     if (why) return leave(why)
     const [runs, checks, { statuses, review }] = await Promise.all([
       github.paginate(github.rest.actions.listWorkflowRunsForRepo, { ...here, head_sha: sha, per_page: 100 }),

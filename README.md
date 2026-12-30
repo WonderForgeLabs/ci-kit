@@ -311,7 +311,8 @@ for every other check, and merges the pull request. It leaves a pull request alo
 
 - a changed line is not a pin of the kit, or the pins move to different versions
 - the update is a new major version, which a person merges
-- a `do not merge` or `do-not-merge` label holds it, or it is a draft
+- one of the `hold-labels` is on it (`do not merge` and `do-not-merge` if you set none),
+  or it is a draft
 
 A red check or a review with blocking findings fails the job, and the pull request stays
 open. So does a SHA that is not the commit of the release that its comment names.
@@ -322,24 +323,15 @@ does itself. A pass that the gate gives Dependabot with `skip-reason` is not one
 ```yaml
 name: Merge kit updates
 on:
-  # Runs this file from the default branch. Never check out the pull request here.
-  pull_request_target:
-    types: [opened, reopened, synchronize, unlabeled]
+  schedule:
+    # Dependabot looks on Mondays. The next two days catch what was not ready.
+    - cron: '41 9 * * 1-3'
   workflow_dispatch:
-    inputs:
-      pr_number:
-        description: The update to look at again
-        required: true
 permissions: {}
 concurrency:
-  group: merge-kit-updates-${{ github.event.pull_request.number || inputs.pr_number }}
-  cancel-in-progress: true
+  group: merge-kit-updates
 jobs:
   merge:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.user.login == 'dependabot[bot]' &&
-      contains(github.event.pull_request.head.ref, 'ci-kit'))
     runs-on: ubuntu-latest
     timeout-minutes: 100
     permissions:
@@ -351,15 +343,20 @@ jobs:
     steps:
       - uses: WonderForgeLabs/ci-kit/merge-updates@<sha> # vX.Y.Z
         with:
-          pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
           app-client-id: ${{ secrets.APP_CLIENT_ID }} # or the app's id
           app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
 ```
 
 GitHub does not let `GITHUB_TOKEN` merge a change of a workflow file, so the merge needs a
 GitHub App that may write contents, pull requests and workflows. Its token is made only
-after everything has passed. Give the kit a Dependabot group of its own, or its update
-arrives together with others and waits for a person:
+after everything has passed. The job runs on a schedule because a run that Dependabot's
+own pull request starts gets none of the repo's Actions secrets.
+
+Where a branch must be up to date before a merge, the app updates it, and a later run
+merges it. Dependabot leaves that pull request as it is from then on.
+
+Give the kit a Dependabot group of its own, or its update arrives together with others
+and waits for a person:
 
 ```yaml
     groups:

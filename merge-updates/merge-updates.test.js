@@ -77,21 +77,23 @@ test('the review must have passed, and an old failure of it does not count', () 
 })
 
 // A stand-in for GitHub. `statuses` gives one answer per look, the last one again and again.
-function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses = [[], [good]], runs = [run()] } = {}) {
+function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses = [[], [good]], runs = [run()], open = [], later } = {}) {
   const did = []
+  let looks = 0
   const base = { ref: 'main', repo: { full_name: 'o/r', default_branch: 'main' } }
   const pull = {
     state: 'open', draft: false, labels: [], user: { login: 'dependabot[bot]' }, changed_files: files.length,
     head: { sha: 'head', repo: { full_name: 'o/r' } }, base, mergeable_state: 'clean', ...pr,
   }
   const next = () => (statuses.length > 1 ? statuses.shift() : statuses[0])
-  const lists = { listFiles: () => files, runs: () => runs, checks: () => [], statuses: next }
+  const lists = { listFiles: () => files, runs: () => runs, checks: () => [], statuses: next, open: () => open }
   const github = {
     paginate: async (what) => lists[what](),
     rest: {
       pulls: {
         listFiles: 'listFiles',
-        get: async () => ({ data: pull }),
+        list: 'open',
+        get: async () => { looks += 1; return { data: later && looks > 2 ? { ...pull, ...later } : pull } },
         merge: async (o) => did.push(['merge', o.sha, o.merge_method]),
         updateBranch: async () => did.push(['update']),
       },
@@ -111,7 +113,7 @@ function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses =
         createWorkflowDispatch: async (o) => did.push(['review', o.workflow_id, o.ref, o.inputs.pr_number]),
         getWorkflowRun: async ({ run_id }) => ({
           data: run_id === 1
-            ? { path: '.github/workflows/me.yml', event: 'pull_request_target' }
+            ? { path: '.github/workflows/me.yml', event: 'schedule' }
             : { path: '.github/workflows/claude-review.yml', event: run_id === 50 ? 'workflow_dispatch' : 'pull_request' },
         }),
       },
@@ -124,7 +126,7 @@ function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses =
     notice: (m) => { out.notice = m }, setFailed: (m) => { out.failed = m },
   }
   let clock = 0
-  const env = { PR_NUMBER: '7', REVIEW_WORKFLOW: 'claude-review.yml', REVIEW_STATUS: 'claude-review', WAIT_MINUTES: '5', SHA: 'head', MERGE_METHOD: 'squash' }
+  const env = { PR_NUMBER: '7', REVIEW_WORKFLOW: 'claude-review.yml', REVIEW_STATUS: 'claude-review', WAIT_MINUTES: '5', HOLD_LABELS: 'do not merge\ndo-not-merge\nstop\n', SHA: 'head', MERGE_METHOD: 'squash' }
   const args = { github, core, env, context: { repo: { owner: 'o', repo: 'r' }, runId: 1 }, now: () => clock, pause: async (ms) => { clock += ms } }
   return { args, out, did, pull }
 }
@@ -135,6 +137,42 @@ test('an update is reviewed, waited for and then ready', async () => {
   assert.deepEqual(w.did, [['review', 'claude-review.yml', 'main', '7']])
   assert.equal(w.out.ready, 'true')
   assert.equal(w.out.sha, 'head')
+})
+
+test('without a number, the open update of the kit is taken', async () => {
+  const pr = (number, ref, login = 'dependabot[bot]') => ({ number, user: { login }, head: { ref } })
+  const others = [pr(3, 'dependabot/npm/left-pad'), pr(4, 'ci-kit', 'someone')]
+  const w = world({ open: [...others, pr(7, 'dependabot/github_actions/ci-kit-1a2b')] })
+  w.args.env.PR_NUMBER = ''
+  await wait(w.args)
+  assert.equal(w.out['pr-number'], '7')
+  assert.equal(w.out.ready, 'true')
+  const none = world({ open: others })
+  none.args.env.PR_NUMBER = ''
+  await wait(none.args)
+  assert.match(none.out.notice, /no open update/)
+  assert.equal(none.out.ready, undefined)
+  assert.deepEqual(none.did, [])
+})
+
+test('a change while it waits ends the wait', async () => {
+  for (const [later, why] of [
+    [{ labels: [{ name: 'Stop' }] }, /'Stop' holds it/],
+    [{ head: { sha: 'new', repo: { full_name: 'o/r' } } }, /newer commit/],
+  ]) {
+    const w = world({ statuses: [[]], later })
+    await wait(w.args)
+    assert.equal(w.out.ready, 'false')
+    assert.match(w.out.notice, why)
+  }
+})
+
+test('a wait that is no number fails at once', async () => {
+  const w = world()
+  w.args.env.WAIT_MINUTES = 'long'
+  await wait(w.args)
+  assert.match(w.out.failed, /no number/)
+  assert.deepEqual(w.did, [])
 })
 
 test('a review that has passed or still runs is not started again', async () => {
