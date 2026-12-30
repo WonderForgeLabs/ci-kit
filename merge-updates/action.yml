@@ -1,0 +1,76 @@
+name: ci-kit merge-updates
+description: Merge Dependabot's update of the kit once every check and the review have passed.
+# For a `pull_request_target` job, which runs the workflow of the default branch.
+# Never check out the pull request in that job. This action does not: it reads the
+# change over the API, and leaves the pull request alone unless every changed line is
+# a pin of the kit that moves to a release of the same major version.
+#
+# The job needs `actions: write`, `checks: read`, `contents: read`,
+# `pull-requests: read` and `statuses: read`.
+inputs:
+  pr-number:
+    description: The pull request
+    required: true
+  app-client-id:
+    description: |
+      The client id of a GitHub App that is installed on the repo and may write
+      contents, pull requests and workflows. GITHUB_TOKEN cannot merge a change of a
+      workflow file.
+    required: true
+  app-private-key:
+    description: The private key of that app. It is used only after everything has passed.
+    required: true
+  review-workflow:
+    description: The file of the workflow that reviews a pull request, with a `pr_number` input
+    default: claude-review.yml
+  review-status:
+    description: The commit status that the review's gate writes
+    default: claude-review
+  merge-method:
+    description: squash, merge or rebase
+    default: squash
+  wait-minutes:
+    description: How long to wait for the checks. Give the job a longer `timeout-minutes`.
+    default: '90'
+runs:
+  using: composite
+  steps:
+    # github.action_path is wrong in a job that runs in a container.
+    - name: Find the kit
+      id: kit
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+    - name: Check the update and wait for its checks
+      id: wait
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        PR_NUMBER: ${{ inputs.pr-number }}
+        REVIEW_WORKFLOW: ${{ inputs.review-workflow }}
+        REVIEW_STATUS: ${{ inputs.review-status }}
+        WAIT_MINUTES: ${{ inputs.wait-minutes }}
+        KIT: ${{ steps.kit.outputs.path }}
+      with:
+        github-token: ${{ github.token }}
+        script: await require(`${process.env.KIT}/wait.js`)({ github, context, core })
+    # The app's token exists only from here on.
+    - name: Sign in as the app
+      id: app
+      if: steps.wait.outputs.ready == 'true'
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-contents: write
+        permission-pull-requests: write
+        permission-workflows: write
+    - name: Merge
+      if: steps.wait.outputs.ready == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        PR_NUMBER: ${{ inputs.pr-number }}
+        SHA: ${{ steps.wait.outputs.sha }}
+        MERGE_METHOD: ${{ inputs.merge-method }}
+        KIT: ${{ steps.kit.outputs.path }}
+      with:
+        github-token: ${{ steps.app.outputs.token }}
+        script: await require(`${process.env.KIT}/merge.js`)({ github, context, core })
