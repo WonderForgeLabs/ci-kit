@@ -39,8 +39,10 @@ test('anything else is not', () => {
 })
 
 const run = (o = {}) => ({ workflow_id: 1, event: 'pull_request', run_number: 1, name: 'CI', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', ...o })
-const good = { id: 9, context: 'claude-review', state: 'success' }
-const look = (o) => ready({ runs: [run()], checks: [], statuses: [good], review: 'claude-review', ignore: ['.github/workflows/me.yml'], ...o }).state
+const url = (id) => `https://github.com/o/r/actions/runs/${id}`
+// Run 50 is a started review, and run 60 the one of Dependabot's own pull request event.
+const good = { id: 9, context: 'claude-review', state: 'success', target_url: url(50) }
+const look = (o) => ready({ runs: [run()], checks: [], statuses: [], context: 'claude-review', review: good, ignore: ['.github/workflows/me.yml'], ...o }).state
 
 test('a commit is ready only when everything has passed', () => {
   assert.equal(look({}), 'passed')
@@ -52,32 +54,38 @@ test('a commit is ready only when everything has passed', () => {
   assert.equal(look({ runs: [last, old] }), 'passed')
   assert.equal(look({ runs: [old, last] }), 'passed')
   assert.equal(look({ runs: [run(), run({ path: '.github/workflows/me.yml', workflow_id: 2, status: 'in_progress' })] }), 'passed')
-  // Checks of other apps count, those of Actions are its runs.
-  const check = (o) => ({ name: 'scan', app: { slug: 'scanner' }, status: 'completed', conclusion: 'success', ...o })
+  // A check that is a job is in its run. One that a job or another app wrote counts.
+  const check = (o) => ({ name: 'scan', details_url: 'https://github.com/o/r/runs/5', status: 'completed', conclusion: 'success', ...o })
+  assert.equal(look({ checks: [check({ details_url: `${url(4)}/job/5`, conclusion: 'cancelled' })] }), 'passed')
   assert.equal(look({ checks: [check()] }), 'passed')
   assert.equal(look({ checks: [check({ conclusion: 'failure' })] }), 'failed')
   assert.equal(look({ checks: [check({ status: 'in_progress', conclusion: null })] }), 'waiting')
 })
 
 test('the review must have passed, and an old failure of it does not count', () => {
-  const bad = { id: 3, context: 'claude-review', state: 'failure' }
-  assert.equal(look({ statuses: [] }), 'waiting')
-  assert.equal(look({ statuses: [bad], seen: 3 }), 'waiting')
-  assert.equal(look({ statuses: [bad], seen: 2 }), 'failed')
-  assert.equal(look({ statuses: [{ ...good, state: 'pending' }] }), 'waiting')
-  assert.equal(look({ statuses: [good, { id: 4, context: 'other', state: 'failure' }] }), 'failed')
-  assert.equal(look({ statuses: [good, { id: 4, context: 'other', state: 'pending' }] }), 'waiting')
+  const bad = { ...good, id: 3, state: 'failure' }
+  assert.equal(look({ review: undefined }), 'waiting')
+  assert.equal(look({ review: bad, seen: 3 }), 'waiting')
+  assert.equal(look({ review: bad, seen: 2 }), 'failed')
+  assert.equal(look({ review: good, seen: 9 }), 'passed')
+  assert.equal(look({ review: { ...good, state: 'pending' } }), 'waiting')
+  // Of the other statuses, the newest of each context counts.
+  const other = (state, id) => ({ id, context: 'other', state })
+  assert.equal(look({ statuses: [other('success', 5), other('failure', 4)] }), 'passed')
+  assert.equal(look({ statuses: [other('failure', 5), other('success', 4)] }), 'failed')
+  assert.equal(look({ statuses: [other('pending', 5)] }), 'waiting')
 })
 
 // A stand-in for GitHub. `statuses` gives one answer per look, the last one again and again.
-function world({ pr = {}, files = [file()], tag = NEW, statuses = [[], [good]], runs = [run()] } = {}) {
+function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses = [[], [good]], runs = [run()] } = {}) {
   const did = []
   const base = { ref: 'main', repo: { full_name: 'o/r', default_branch: 'main' } }
   const pull = {
     state: 'open', draft: false, labels: [], user: { login: 'dependabot[bot]' }, changed_files: files.length,
     head: { sha: 'head', repo: { full_name: 'o/r' } }, base, mergeable_state: 'clean', ...pr,
   }
-  const lists = { listFiles: () => files, runs: () => runs, checks: () => [] }
+  const next = () => (statuses.length > 1 ? statuses.shift() : statuses[0])
+  const lists = { listFiles: () => files, runs: () => runs, checks: () => [], statuses: next }
   const github = {
     paginate: async (what) => lists[what](),
     rest: {
@@ -88,23 +96,31 @@ function world({ pr = {}, files = [file()], tag = NEW, statuses = [[], [good]], 
         updateBranch: async () => did.push(['update']),
       },
       repos: {
-        getCombinedStatusForRef: async () => ({ data: { statuses: statuses.length > 1 ? statuses.shift() : statuses[0] } }),
+        listCommitStatusesForRef: 'statuses',
       },
       git: {
-        getRef: async (o) => { assert.equal(o.ref, 'tags/v2.8.0'); return { data: { object: { type: 'tag', sha: 'tag object' } } } },
+        getRef: async (o) => {
+          assert.equal(o.ref, 'tags/v2.8.0')
+          if (!tag) throw new Error('Not Found')
+          return { data: { object: light ? { type: 'commit', sha: tag } : { type: 'tag', sha: 'tag object' } } }
+        },
         getTag: async (o) => { assert.equal(o.tag_sha, 'tag object'); return { data: { object: { type: 'commit', sha: tag } } } },
       },
       actions: {
         listWorkflowRunsForRepo: 'runs',
         createWorkflowDispatch: async (o) => did.push(['review', o.workflow_id, o.ref, o.inputs.pr_number]),
-        getWorkflowRun: async () => ({ data: { path: '.github/workflows/me.yml' } }),
+        getWorkflowRun: async ({ run_id }) => ({
+          data: run_id === 1
+            ? { path: '.github/workflows/me.yml', event: 'pull_request_target' }
+            : { path: '.github/workflows/claude-review.yml', event: run_id === 50 ? 'workflow_dispatch' : 'pull_request' },
+        }),
       },
       checks: { listForRef: 'checks' },
     },
   }
   const out = {}
   const core = {
-    setOutput: (k, v) => { out[k] = v }, info() {},
+    setOutput: (k, v) => { out[k] = v }, info() {}, warning() {},
     notice: (m) => { out.notice = m }, setFailed: (m) => { out.failed = m },
   }
   let clock = 0
@@ -130,6 +146,24 @@ test('a review that has passed or still runs is not started again', async () => 
   }
 })
 
+test("a pass or a failure of Dependabot's own event is no review", async () => {
+  for (const state of ['success', 'failure']) {
+    const skip = { id: 20, context: 'claude-review', state, target_url: url(60) }
+    // Before the start of the review, and after it.
+    for (const statuses of [[[skip], [skip], [good, skip]], [[], [skip], [{ ...good, state: 'pending' }, skip], [skip, good]]]) {
+      const w = world({ statuses })
+      await wait(w.args)
+      assert.equal(w.did.length, 1)
+      assert.equal(w.out.ready, 'true')
+      assert.equal(statuses.length, 1)
+    }
+    const never = world({ statuses: [[skip]] })
+    await wait(never.args)
+    assert.equal(never.out.ready, 'false')
+    assert.match(never.out.failed, /still waits for claude-review/)
+  }
+})
+
 test('what is no plain update is left alone, without a review', async () => {
   for (const [o, why] of [
     [{ pr: { user: { login: 'someone' } } }, /Dependabot did not open/],
@@ -152,6 +186,9 @@ test('what is no plain update is left alone, without a review', async () => {
 test('a SHA that is not the release fails, and so do a red check and a wait without end', async () => {
   for (const [o, why] of [
     [{ tag: 'c'.repeat(40) }, /not the commit/],
+    [{ tag: 'c'.repeat(40), light: true }, /not the commit/],
+    [{ tag: '' }, /not the commit/],
+    [{ statuses: [[], [{ ...good, state: 'failure' }]] }, /claude-review: failure/],
     [{ runs: [run({ conclusion: 'failure' })] }, /CI: failure/],
     [{ statuses: [[]] }, /after 5 minutes it still waits for claude-review/],
   ]) {
@@ -162,6 +199,12 @@ test('a SHA that is not the release fails, and so do a red check and a wait with
   }
 })
 
+test('a release tag without a tag object counts too', async () => {
+  const w = world({ light: true })
+  await wait(w.args)
+  assert.equal(w.out.ready, 'true')
+})
+
 test('only the checked commit is merged', async () => {
   const ok = world()
   await merge(ok.args)
@@ -170,6 +213,10 @@ test('only the checked commit is merged', async () => {
     [{ head: { sha: 'other', repo: { full_name: 'o/r' } } }, []],
     [{ labels: [{ name: 'do-not-merge' }] }, []],
     [{ mergeable_state: 'behind' }, [['update']]],
+    [{ mergeable_state: 'blocked' }, []],
+    [{ mergeable_state: 'dirty' }, []],
+    [{ mergeable_state: 'unknown' }, []],
+    [{ mergeable_state: 'unstable' }, [['merge', 'head', 'squash']]],
   ]) {
     const w = world({ pr })
     await merge(w.args)

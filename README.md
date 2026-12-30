@@ -316,6 +316,9 @@ for every other check, and merges the pull request. It leaves a pull request alo
 A red check or a review with blocking findings fails the job, and the pull request stays
 open. So does a SHA that is not the commit of the release that its comment names.
 
+It counts only a review that was started for the update with `workflow_dispatch`, as it
+does itself. A pass that the gate gives Dependabot with `skip-reason` is not one.
+
 ```yaml
 name: Merge kit updates
 on:
@@ -349,7 +352,7 @@ jobs:
       - uses: WonderForgeLabs/ci-kit/merge-updates@<sha> # vX.Y.Z
         with:
           pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}
-          app-client-id: ${{ secrets.APP_ID }}
+          app-client-id: ${{ secrets.APP_CLIENT_ID }} # or the app's id
           app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
 ```
 

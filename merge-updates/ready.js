@@ -14,30 +14,36 @@ function newest(runs) {
   return [...last.values()]
 }
 
-// { runs, checks, statuses } of one commit. `review` is the context of the review's
-// status, and `seen` the id of the one that was there before this review started.
+// The newest status of each context. `statuses` is newest first, as GitHub lists them.
+function latest(statuses) {
+  const last = new Map()
+  for (const s of statuses) if (!last.has(s.context)) last.set(s.context, s)
+  return [...last.values()]
+}
+
+// { runs, checks, statuses } of one commit. `review` is the newest status that a started
+// review wrote, or undefined: a repo can let its gate pass Dependabot without a review,
+// and that pass is in `statuses` under the same `context`, so it is not read from there.
+// `seen` is the id of the review status that was there before this review was started.
 // Returns { state: 'passed' | 'waiting' | 'failed', why }.
-function ready({ runs, checks, statuses, review, seen, ignore }) {
+function ready({ runs, checks, statuses, context, review, seen, ignore }) {
   const waiting = []
   for (const run of newest(runs.filter((r) => !ignore.includes(r.path)))) {
     if (run.status !== 'completed') waiting.push(run.name)
     else if (!PASSED.includes(run.conclusion)) return { state: 'failed', why: `${run.name}: ${run.conclusion}` }
   }
-  // Checks of GitHub Actions are in the runs above.
-  for (const check of checks.filter((c) => c.app?.slug !== 'github-actions')) {
+  // The checks that are jobs are in the runs above.
+  for (const check of checks.filter((c) => !/\/actions\/runs\/\d+\/job\//.test(c.details_url || ''))) {
     if (check.status !== 'completed') waiting.push(check.name)
     else if (!PASSED.includes(check.conclusion)) return { state: 'failed', why: `${check.name}: ${check.conclusion}` }
   }
-  let reviewed = false
-  for (const { context, state, id } of statuses) {
-    if (context === review) {
-      if (id === seen && state !== 'success') continue
-      if (state === 'success') reviewed = true
-      else if (state !== 'pending') return { state: 'failed', why: `${context}: ${state}` }
-    } else if (state === 'pending') waiting.push(context)
-    else if (state !== 'success') return { state: 'failed', why: `${context}: ${state}` }
+  for (const s of latest(statuses).filter((s) => s.context !== context)) {
+    if (s.state === 'pending') waiting.push(s.context)
+    else if (s.state !== 'success') return { state: 'failed', why: `${s.context}: ${s.state}` }
   }
-  if (!reviewed) waiting.push(review)
+  const old = review?.id === seen
+  if (!review || review.state === 'pending' || (old && review.state !== 'success')) waiting.push(context)
+  else if (review.state !== 'success') return { state: 'failed', why: `${context}: ${review.state}` }
   return waiting.length ? { state: 'waiting', why: waiting.join(', ') } : { state: 'passed', why: '' }
 }
 

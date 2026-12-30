@@ -30,17 +30,38 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
   }
   if (update.major) return leave(`v${update.version} is a new major version, which a person merges`)
   // The version comment is only text. The SHA must be the commit of that release.
-  let { object } = (await github.rest.git.getRef({ owner, repo, ref: `tags/v${update.version}` })).data
-  if (object.type === 'tag') ({ object } = (await github.rest.git.getTag({ owner, repo, tag_sha: object.sha })).data)
-  if (object.sha !== update.sha) {
+  let released
+  try {
+    let { object } = (await github.rest.git.getRef({ owner, repo, ref: `tags/v${update.version}` })).data
+    if (object.type === 'tag') ({ object } = (await github.rest.git.getTag({ owner, repo, tag_sha: object.sha })).data)
+    released = object.sha
+  } catch (e) {
+    core.warning(`merge-updates: could not read v${update.version} of ${KIT}: ${e.message}`)
+  }
+  if (released !== update.sha) {
     core.setOutput('ready', 'false')
     return core.setFailed(`merge-updates: ${update.sha} is not the commit of ${KIT} v${update.version}. Do not merge this.`)
   }
 
-  const statusesOf = async () =>
-    (await github.rest.repos.getCombinedStatusForRef({ ...here, ref: sha, per_page: 100 })).data.statuses
-  const review = env.REVIEW_STATUS
-  const old = (await statusesOf()).find((s) => s.context === review)
+  const status = env.REVIEW_STATUS
+  const reviewPath = `.github/workflows/${env.REVIEW_WORKFLOW}`
+  const events = new Map()
+  // True for a status that a started run of the review wrote, not a pull request event's.
+  const started = async ({ target_url }) => {
+    const run_id = Number(/\/actions\/runs\/(\d+)/.exec(target_url || '')?.[1])
+    if (!run_id) return false
+    if (!events.has(run_id)) {
+      const { data } = await github.rest.actions.getWorkflowRun({ ...here, run_id })
+      events.set(run_id, data.event === 'workflow_dispatch' && data.path === reviewPath)
+    }
+    return events.get(run_id)
+  }
+  const look = async () => {
+    const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, { ...here, ref: sha, per_page: 100 })
+    for (const s of statuses) if (s.context === status && await started(s)) return { statuses, review: s }
+    return { statuses }
+  }
+  const { review: old } = await look()
   if (!['success', 'pending'].includes(old?.state)) {
     // From the default branch: Dependabot's own pull request event gets no secrets, and
     // the review refuses a pull request that changes the workflow that it runs from.
@@ -51,17 +72,17 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
   }
 
   const own = (await github.rest.actions.getWorkflowRun({ ...here, run_id: context.runId })).data.path
-  const ignore = [own, `.github/workflows/${env.REVIEW_WORKFLOW}`]
+  const ignore = [own, reviewPath]
   const end = now() + Number(env.WAIT_MINUTES) * 60_000
   for (;;) {
     const why = stop(await get(), { sha })
     if (why) return leave(why)
-    const [runs, checks, statuses] = await Promise.all([
+    const [runs, checks, { statuses, review }] = await Promise.all([
       github.paginate(github.rest.actions.listWorkflowRunsForRepo, { ...here, head_sha: sha, per_page: 100 }),
       github.paginate(github.rest.checks.listForRef, { ...here, ref: sha, per_page: 100 }),
-      statusesOf(),
+      look(),
     ])
-    const result = ready({ runs, checks, statuses, review, seen: old?.id, ignore })
+    const result = ready({ runs, checks, statuses, context: status, review, seen: old?.id, ignore })
     if (result.state === 'passed') break
     if (result.state === 'failed') {
       core.setOutput('ready', 'false')
