@@ -88,8 +88,11 @@ function world({ pr = {}, files = [file()], tag = NEW, statuses = [[], [good]], 
         updateBranch: async () => did.push(['update']),
       },
       repos: {
-        getCommit: async (o) => { assert.equal(o.ref, 'tags/v2.8.0'); return { data: { sha: tag } } },
         getCombinedStatusForRef: async () => ({ data: { statuses: statuses.length > 1 ? statuses.shift() : statuses[0] } }),
+      },
+      git: {
+        getRef: async (o) => { assert.equal(o.ref, 'tags/v2.8.0'); return { data: { object: { type: 'tag', sha: 'tag object' } } } },
+        getTag: async (o) => { assert.equal(o.tag_sha, 'tag object'); return { data: { object: { type: 'commit', sha: tag } } } },
       },
       actions: {
         listWorkflowRunsForRepo: 'runs',

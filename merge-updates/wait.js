@@ -30,8 +30,9 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
   }
   if (update.major) return leave(`v${update.version} is a new major version, which a person merges`)
   // The version comment is only text. The SHA must be the commit of that release.
-  const release = await github.rest.repos.getCommit({ owner, repo, ref: `tags/v${update.version}` })
-  if (release.data.sha !== update.sha) {
+  let { object } = (await github.rest.git.getRef({ owner, repo, ref: `tags/v${update.version}` })).data
+  if (object.type === 'tag') ({ object } = (await github.rest.git.getTag({ owner, repo, tag_sha: object.sha })).data)
+  if (object.sha !== update.sha) {
     core.setOutput('ready', 'false')
     return core.setFailed(`merge-updates: ${update.sha} is not the commit of ${KIT} v${update.version}. Do not merge this.`)
   }
