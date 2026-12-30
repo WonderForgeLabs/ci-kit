@@ -21,8 +21,9 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
     await github.rest.pulls.updateBranch({ ...here, pull_number, expected_head_sha: env.SHA })
     return core.notice(`merge-updates: brought #${pull_number} up to date. A later run merges it.`)
   }
-  // `unstable` is this job itself, which still runs. An app that may bypass the branch's
-  // rules could merge a `blocked` one too, and must not.
+  // `unstable` is a check that is not required and has not passed, such as the review's
+  // run for Dependabot's own event, which wait.js ignores. An app that may bypass the
+  // branch's rules could merge a `blocked` one too, and must not.
   if (!['clean', 'unstable', 'has_hooks'].includes(pr.mergeable_state)) {
     return core.setFailed(`merge-updates: #${pull_number} stays open: GitHub calls it '${pr.mergeable_state}'.`)
   }

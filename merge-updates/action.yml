@@ -63,7 +63,7 @@ runs:
     - name: Sign in as the app
       id: app
       if: steps.wait.outputs.ready == 'true'
-      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
         client-id: ${{ inputs.app-client-id }}
         private-key: ${{ inputs.app-private-key }}

@@ -12,10 +12,11 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
   const minutes = Number(env.WAIT_MINUTES)
   if (!(minutes >= 0)) return core.setFailed(`merge-updates: wait-minutes is no number: ${env.WAIT_MINUTES}`)
   let pull_number = Number(env.PR_NUMBER)
+  if (Number.isNaN(pull_number)) return core.setFailed(`merge-updates: pr-number is no number: ${env.PR_NUMBER}`)
   if (!pull_number) {
     const pulls = await github.paginate(github.rest.pulls.list, { ...here, state: 'open', per_page: 100 })
-    // The branch is named after the Dependabot group, or after the action.
-    pull_number = pulls.find((p) => p.user.login === AUTHOR && p.head.ref.includes(repo))?.number
+    // The branch is named after the ecosystem, and the Dependabot group or the action.
+    pull_number = pulls.find((p) => p.user.login === AUTHOR && /\/github_actions\//.test(p.head.ref) && p.head.ref.includes(repo))?.number
     if (!pull_number) return core.notice('merge-updates: there is no open update of the kit.')
   }
   core.setOutput('pr-number', String(pull_number))
@@ -55,20 +56,26 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
 
   const status = env.REVIEW_STATUS
   const reviewPath = `.github/workflows/${env.REVIEW_WORKFLOW}`
-  const events = new Map()
-  // True for a status that a started run of the review wrote, not a pull request event's.
-  const started = async ({ target_url }) => {
+  const ended = new Map()
+  // The run of the review that wrote a status, or undefined where that run was not
+  // started on purpose but by a pull request event.
+  const runOf = async ({ target_url }) => {
     const run_id = Number(/\/actions\/runs\/(\d+)/.exec(target_url || '')?.[1])
-    if (!run_id) return false
-    if (!events.has(run_id)) {
-      const { data } = await github.rest.actions.getWorkflowRun({ ...here, run_id })
-      events.set(run_id, data.event === 'workflow_dispatch' && data.path === reviewPath)
-    }
-    return events.get(run_id)
+    if (!run_id) return undefined
+    const { data } = ended.get(run_id) || await github.rest.actions.getWorkflowRun({ ...here, run_id })
+    if (data.status === 'completed') ended.set(run_id, { data })
+    return data.event === 'workflow_dispatch' && data.path === reviewPath ? data : undefined
   }
-  const look = async () => {
+  const look = async (before) => {
     const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, { ...here, ref: sha, per_page: 100 })
-    for (const s of statuses) if (s.context === status && await started(s)) return { statuses, review: s }
+    for (const s of statuses) {
+      const run = s.context === status && await runOf(s)
+      if (!run) continue
+      if (s.state !== 'pending' || run.status !== 'completed') return { statuses, review: s }
+      // The run is over and its status still says pending. Either the run was cancelled
+      // or its last status is newer than this list: look once more.
+      return before === s.id ? { statuses, review: { ...s, state: 'cancelled' } } : look(s.id)
+    }
     return { statuses }
   }
   const { review: old } = await look()

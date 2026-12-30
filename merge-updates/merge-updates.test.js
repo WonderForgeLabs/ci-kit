@@ -40,7 +40,7 @@ test('anything else is not', () => {
 
 const run = (o = {}) => ({ workflow_id: 1, event: 'pull_request', run_number: 1, name: 'CI', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', ...o })
 const url = (id) => `https://github.com/o/r/actions/runs/${id}`
-// Run 50 is a started review, and run 60 the one of Dependabot's own pull request event.
+// Run 50 is a started review, run 51 one that is over, and run 60 the one of Dependabot's own pull request event.
 const good = { id: 9, context: 'claude-review', state: 'success', target_url: url(50) }
 const look = (o) => ready({ runs: [run()], checks: [], statuses: [], context: 'claude-review', review: good, ignore: ['.github/workflows/me.yml'], ...o }).state
 
@@ -114,7 +114,11 @@ function world({ pr = {}, files = [file()], tag = NEW, light = false, statuses =
         getWorkflowRun: async ({ run_id }) => ({
           data: run_id === 1
             ? { path: '.github/workflows/me.yml', event: 'schedule' }
-            : { path: '.github/workflows/claude-review.yml', event: run_id === 50 ? 'workflow_dispatch' : 'pull_request' },
+            : {
+                path: '.github/workflows/claude-review.yml',
+                event: run_id === 60 ? 'pull_request' : 'workflow_dispatch',
+                status: run_id === 51 ? 'completed' : 'in_progress',
+              },
         }),
       },
       checks: { listForRef: 'checks' },
@@ -141,7 +145,7 @@ test('an update is reviewed, waited for and then ready', async () => {
 
 test('without a number, the open update of the kit is taken', async () => {
   const pr = (number, ref, login = 'dependabot[bot]') => ({ number, user: { login }, head: { ref } })
-  const others = [pr(3, 'dependabot/npm/left-pad'), pr(4, 'ci-kit', 'someone')]
+  const others = [pr(3, 'dependabot/npm_and_yarn/ci-kit-ui-2'), pr(4, 'ci-kit', 'someone')]
   const w = world({ open: [...others, pr(7, 'dependabot/github_actions/ci-kit-1a2b')] })
   w.args.env.PR_NUMBER = ''
   await wait(w.args)
@@ -153,6 +157,22 @@ test('without a number, the open update of the kit is taken', async () => {
   assert.match(none.out.notice, /no open update/)
   assert.equal(none.out.ready, undefined)
   assert.deepEqual(none.did, [])
+})
+
+test('a cancelled review is started again, and one that is cancelled meanwhile fails', async () => {
+  const left = { ...good, id: 8, state: 'pending', target_url: url(51) }
+  const again = world({ statuses: [[left], [left], [left], [left], [good, left]] })
+  await wait(again.args)
+  assert.equal(again.did.length, 1)
+  assert.equal(again.out.ready, 'true')
+  const meanwhile = world({ statuses: [[], [left]] })
+  await wait(meanwhile.args)
+  assert.match(meanwhile.out.failed, /claude-review: cancelled/)
+  // Its last status came between the two looks.
+  const late = world({ statuses: [[left], [{ ...good, target_url: url(51) }, left]] })
+  await wait(late.args)
+  assert.deepEqual(late.did, [])
+  assert.equal(late.out.ready, 'true')
 })
 
 test('a change while it waits ends the wait', async () => {
@@ -167,12 +187,14 @@ test('a change while it waits ends the wait', async () => {
   }
 })
 
-test('a wait that is no number fails at once', async () => {
-  const w = world()
-  w.args.env.WAIT_MINUTES = 'long'
-  await wait(w.args)
-  assert.match(w.out.failed, /no number/)
-  assert.deepEqual(w.did, [])
+test('an input that is no number fails at once', async () => {
+  for (const o of [{ WAIT_MINUTES: 'long' }, { PR_NUMBER: '7a' }]) {
+    const w = world()
+    Object.assign(w.args.env, o)
+    await wait(w.args)
+    assert.match(w.out.failed, /no number/)
+    assert.deepEqual(w.did, [])
+  }
 })
 
 test('a review that has passed or still runs is not started again', async () => {
@@ -255,6 +277,7 @@ test('only the checked commit is merged', async () => {
     [{ mergeable_state: 'dirty' }, []],
     [{ mergeable_state: 'unknown' }, []],
     [{ mergeable_state: 'unstable' }, [['merge', 'head', 'squash']]],
+    [{ mergeable_state: 'has_hooks' }, [['merge', 'head', 'squash']]],
   ]) {
     const w = world({ pr })
     await merge(w.args)
