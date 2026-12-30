@@ -4,12 +4,14 @@
 const PASSED = ['success', 'skipped', 'neutral']
 
 // The newest run of each workflow and event counts: a run that was replaced does not.
+// A skipped run replaces nothing, for example the one that a new label started.
 function newest(runs) {
   const last = new Map()
+  const skipped = (run) => run.conclusion === 'skipped'
   for (const run of runs) {
     const key = `${run.workflow_id} ${run.event}`
     const other = last.get(key)
-    if (!other || run.run_number > other.run_number) last.set(key, run)
+    if (!other || skipped(other) || (!skipped(run) && run.run_number > other.run_number)) last.set(key, run)
   }
   return [...last.values()]
 }
@@ -24,7 +26,7 @@ function latest(statuses) {
 // { runs, checks, statuses } of one commit. `review` is the newest status that a started
 // review wrote, or undefined: a repo can let its gate pass Dependabot without a review,
 // and that pass is in `statuses` under the same `context`, so it is not read from there.
-// `seen` is the id of the review status that was there before this review was started.
+// `seen` is the id of the status of a cancelled review that was started again.
 // Returns { state: 'passed' | 'waiting' | 'failed', why }.
 function ready({ runs, checks, statuses, context, review, seen, ignore }) {
   const waiting = []
@@ -41,8 +43,7 @@ function ready({ runs, checks, statuses, context, review, seen, ignore }) {
     if (s.state === 'pending') waiting.push(s.context)
     else if (s.state !== 'success') return { state: 'failed', why: `${s.context}: ${s.state}` }
   }
-  const old = review?.id === seen
-  if (!review || review.state === 'pending' || (old && review.state !== 'success')) waiting.push(context)
+  if (!review || review.state === 'pending' || review.id === seen) waiting.push(context)
   else if (review.state !== 'success') return { state: 'failed', why: `${context}: ${review.state}` }
   return waiting.length ? { state: 'waiting', why: waiting.join(', ') } : { state: 'passed', why: '' }
 }

@@ -79,7 +79,10 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
     return { statuses }
   }
   const { review: old } = await look()
-  if (!['success', 'pending'].includes(old?.state)) {
+  // A review that failed may hold a finding. Only a person starts it again, so that the
+  // update cannot be reviewed until a review happens to pass.
+  const restart = old?.state === 'cancelled'
+  if (!old || restart) {
     // From the default branch: Dependabot's own pull request event gets no secrets, and
     // the review refuses a pull request that changes the workflow that it runs from.
     await github.rest.actions.createWorkflowDispatch({
@@ -99,7 +102,7 @@ module.exports = async ({ github, context, core, env = process.env, pause = slee
       github.paginate(github.rest.checks.listForRef, { ...here, ref: sha, per_page: 100 }),
       look(),
     ])
-    const result = ready({ runs, checks, statuses, context: status, review, seen: old?.id, ignore })
+    const result = ready({ runs, checks, statuses, context: status, review, seen: restart ? old.id : undefined, ignore })
     if (result.state === 'passed') break
     if (result.state === 'failed') {
       core.setOutput('ready', 'false')

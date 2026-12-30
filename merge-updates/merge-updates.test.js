@@ -49,6 +49,10 @@ test('a commit is ready only when everything has passed', () => {
   assert.equal(look({ runs: [run({ conclusion: 'skipped' })] }), 'passed')
   assert.equal(look({ runs: [run({ status: 'queued', conclusion: null })] }), 'waiting')
   for (const conclusion of ['failure', 'cancelled', 'timed_out', 'action_required']) assert.equal(look({ runs: [run({ conclusion })] }), 'failed')
+  // A newer run that was skipped hides no failure, whichever comes first.
+  const hidden = [run({ conclusion: 'failure' }), run({ run_number: 2, conclusion: 'skipped' })]
+  assert.equal(look({ runs: hidden }), 'failed')
+  assert.equal(look({ runs: hidden.reverse() }), 'failed')
   // A run that a newer one replaced does not count, whichever comes first.
   const [old, last] = [run({ conclusion: 'cancelled' }), run({ run_number: 2 })]
   assert.equal(look({ runs: [last, old] }), 'passed')
@@ -62,12 +66,13 @@ test('a commit is ready only when everything has passed', () => {
   assert.equal(look({ checks: [check({ status: 'in_progress', conclusion: null })] }), 'waiting')
 })
 
-test('the review must have passed, and an old failure of it does not count', () => {
+test('the review must have passed, and only a cancelled one is waited for again', () => {
   const bad = { ...good, id: 3, state: 'failure' }
   assert.equal(look({ review: undefined }), 'waiting')
-  assert.equal(look({ review: bad, seen: 3 }), 'waiting')
-  assert.equal(look({ review: bad, seen: 2 }), 'failed')
-  assert.equal(look({ review: good, seen: 9 }), 'passed')
+  assert.equal(look({ review: bad }), 'failed')
+  assert.equal(look({ review: { ...bad, state: 'cancelled' }, seen: 3 }), 'waiting')
+  assert.equal(look({ review: { ...bad, state: 'cancelled' }, seen: 2 }), 'failed')
+  assert.equal(look({ review: good, seen: 3 }), 'passed')
   assert.equal(look({ review: { ...good, state: 'pending' } }), 'waiting')
   // Of the other statuses, the newest of each context counts.
   const other = (state, id) => ({ id, context: 'other', state })
@@ -157,6 +162,16 @@ test('without a number, the open update of the kit is taken', async () => {
   assert.match(none.out.notice, /no open update/)
   assert.equal(none.out.ready, undefined)
   assert.deepEqual(none.did, [])
+})
+
+test('a review that failed is not started again', async () => {
+  for (const state of ['failure', 'error']) {
+    const failed = world({ statuses: [[{ ...good, state }]] })
+    await wait(failed.args)
+    assert.deepEqual(failed.did, [])
+    assert.equal(failed.out.ready, 'false')
+    assert.match(failed.out.failed, new RegExp(`claude-review: ${state}`))
+  }
 })
 
 test('a cancelled review is started again, and one that is cancelled meanwhile fails', async () => {

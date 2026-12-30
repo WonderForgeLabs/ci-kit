@@ -315,7 +315,9 @@ for every other check, and merges the pull request. It leaves a pull request alo
   or it is a draft
 
 A red check or a review with blocking findings fails the job, and the pull request stays
-open. So does a SHA that is not the commit of the release that its comment names.
+open. So does a SHA that is not the commit of the release that its comment names. A review
+that failed is not started again: read it, start the review workflow by hand if the
+failure was a fault, and the next run merges the update when that review passes.
 
 It counts only a review that was started for the update with `workflow_dispatch`, as it
 does itself. A pass that the gate gives Dependabot with `skip-reason` is not one.
@@ -353,7 +355,8 @@ after everything has passed. The job runs on a schedule because a run that Depen
 own pull request starts gets none of the repo's Actions secrets.
 
 Where a branch must be up to date before a merge, the app updates it, and a later run
-merges it. Dependabot leaves that pull request as it is from then on.
+merges it. Dependabot leaves that pull request as it is from then on. In a repo whose rules
+ask for a person's approval, the job fails until somebody has approved.
 
 Give the kit a Dependabot group of its own, or its update arrives together with others
 and waits for a person:
