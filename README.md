@@ -6,6 +6,8 @@ The kit started from eh-homelab/ScadBuddy's CI. That CI runs only the jobs a
 change needs, and its gate fails when a needed job did not run. Before the kit,
 each repo kept its own copy of these scripts, and the copies drifted.
 
+Why the kit is built this way is in [docs/design.md](docs/design.md).
+
 ## Why this repo is public
 
 Both orgs are on the GitHub Team plan. On that plan, a private repo can share
